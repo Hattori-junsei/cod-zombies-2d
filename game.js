@@ -269,19 +269,15 @@
     return inst;
   }
 
-  // ---------- 4-Zone Looping Map Architecture ----------
+  // ---------- Asymmetric Multi-Room Map Architecture ----------
   const WORLD = { w: 2200, h: 1480 };
-  const ROOMS = {
-    A: { id: "A", x: 160, y: 160, w: 920, h: 560 },   // NW (Starting Room)
-    B: { id: "B", x: 1120, y: 160, w: 920, h: 560 },  // NE
-    C: { id: "C", x: 160, y: 760, w: 920, h: 560 },   // SW
-    D: { id: "D", x: 1120, y: 760, w: 920, h: 560 },  // SE
-  };
   const PLAYABLE_BOUNDS = { minX: 160, maxX: 2040, minY: 160, maxY: 1320 };
 
   let selectedMapId = "bunker";
+  let ROOMS = {};
   let DOORS = [];
   let STATIC_WALLS = [];
+  let OUTER_WALLS = [];
   let WALL_BUYS = [];
   let PERK_MACHINES = [];
   let MYSTERY_BOX = { x: 1860, y: 1180, w: 100, h: 52, cost: 950 };
@@ -290,152 +286,173 @@
   let currentMapDef = null;
 
   function makeSharedOuterWalls() {
-    // Leaves clean 120px barricade gaps around the 4-room perimeter
     return [
-      // North wall (gaps at 540..660, 1520..1640)
+      // North (gaps at 540..660, 1520..1640)
       { x: 120, y: 120, w: 420, h: 40 },
       { x: 660, y: 120, w: 860, h: 40 },
       { x: 1640, y: 120, w: 440, h: 40 },
-      // South wall (gaps at 540..660, 1520..1640)
+      // South (gaps at 540..660, 1520..1640)
       { x: 120, y: 1320, w: 420, h: 40 },
       { x: 660, y: 1320, w: 860, h: 40 },
       { x: 1640, y: 1320, w: 440, h: 40 },
-      // West wall (gaps at 380..500, 980..1100)
+      // West (gaps at 380..500, 980..1100)
       { x: 120, y: 160, w: 40, h: 220 },
       { x: 120, y: 500, w: 40, h: 480 },
       { x: 120, y: 1100, w: 40, h: 220 },
-      // East wall (gaps at 380..500, 980..1100)
-      { x: 2040, y: 160, w: 40, h: 220 },
-      { x: 2040, y: 500, w: 40, h: 480 },
-      { x: 2040, y: 1100, w: 40, h: 220 },
-    ];
-  }
-
-  function makeSharedInteriorDividers() {
-    // 4-room cross walls leaving wide 180px doorways for all 4 doors
-    return [
-      // Vertical divider A|B (door north: y 350..530)
-      { x: 1080, y: 160, w: 40, h: 190 },
-      { x: 1080, y: 530, w: 40, h: 230 },
-      // Vertical divider C|D (door south: y 950..1130)
-      { x: 1080, y: 760, w: 40, h: 190 },
-      { x: 1080, y: 1130, w: 40, h: 190 },
-      // Horizontal divider A|C (door west: x 530..710)
-      { x: 160, y: 720, w: 370, h: 40 },
-      { x: 710, y: 720, w: 370, h: 40 },
-      // Horizontal divider B|D (door east: x 1490..1670)
-      { x: 1120, y: 720, w: 370, h: 40 },
-      { x: 1670, y: 720, w: 370, h: 40 },
+      // East (gaps at 260..380, 900..1020)
+      { x: 2040, y: 160, w: 40, h: 100 },
+      { x: 2040, y: 380, w: 40, h: 520 },
+      { x: 2040, y: 1020, w: 40, h: 300 },
     ];
   }
 
   function makeSharedBarricades() {
     return [
-      // Room A (start)
-      { id: "a1", room: "A", x: 540, y: 120, w: 120, h: 40, horiz: true, spawnX: 600, spawnY: 60, winX: 600, winY: 118, inX: 600, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "a2", room: "A", x: 120, y: 380, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 440, winX: 118, winY: 440, inX: 205, inY: 440, boards: 5, maxBoards: 5, tearTimer: 0 },
-      // Room B (NE)
-      { id: "b1", room: "B", x: 1520, y: 120, w: 120, h: 40, horiz: true, spawnX: 1580, spawnY: 60, winX: 1580, winY: 118, inX: 1580, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "b2", room: "B", x: 2040, y: 380, w: 40, h: 120, horiz: false, spawnX: 2140, spawnY: 440, winX: 2082, winY: 440, inX: 1995, inY: 440, boards: 5, maxBoards: 5, tearTimer: 0 },
-      // Room C (SW)
-      { id: "c1", room: "C", x: 540, y: 1320, w: 120, h: 40, horiz: true, spawnX: 600, spawnY: 1420, winX: 600, winY: 1362, inX: 600, inY: 1275, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "c2", room: "C", x: 120, y: 980, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 1040, winX: 118, winY: 1040, inX: 205, inY: 1040, boards: 5, maxBoards: 5, tearTimer: 0 },
-      // Room D (SE)
-      { id: "d1", room: "D", x: 1520, y: 1320, w: 120, h: 40, horiz: true, spawnX: 1580, spawnY: 1420, winX: 1580, winY: 1362, inX: 1580, inY: 1275, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "d2", room: "D", x: 2040, y: 980, w: 40, h: 120, horiz: false, spawnX: 2140, spawnY: 1040, winX: 2082, winY: 1040, inX: 1995, inY: 1040, boards: 5, maxBoards: 5, tearTimer: 0 },
-    ];
-  }
-
-  function makeSharedDoors(costs) {
-    return [
-      { id: "north", from: "A", to: "B", x: 1080, y: 350, w: 40, h: 180, cx: 1100, cy: 440, cost: costs.north, open: false },
-      { id: "west", from: "A", to: "C", x: 530, y: 720, w: 180, h: 40, cx: 620, cy: 740, cost: costs.west, open: false },
-      { id: "east", from: "B", to: "D", x: 1490, y: 720, w: 180, h: 40, cx: 1580, cy: 740, cost: costs.east, open: false },
-      { id: "south", from: "C", to: "D", x: 1080, y: 950, w: 40, h: 180, cx: 1100, cy: 1040, cost: costs.south, open: false },
+      { id: "n1", room: "A", x: 540, y: 120, w: 120, h: 40, horiz: true, spawnX: 600, spawnY: 60, winX: 600, winY: 118, inX: 600, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "w1", room: "A", x: 120, y: 380, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 440, winX: 118, winY: 440, inX: 205, inY: 440, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "n2", room: "B", x: 1520, y: 120, w: 120, h: 40, horiz: true, spawnX: 1580, spawnY: 60, winX: 1580, winY: 118, inX: 1580, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "e1", room: "B", x: 2040, y: 260, w: 40, h: 120, horiz: false, spawnX: 2140, spawnY: 320, winX: 2082, winY: 320, inX: 1995, inY: 320, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "s1", room: "C", x: 540, y: 1320, w: 120, h: 40, horiz: true, spawnX: 600, spawnY: 1420, winX: 600, winY: 1362, inX: 600, inY: 1275, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "w2", room: "C", x: 120, y: 980, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 1040, winX: 118, winY: 1040, inX: 205, inY: 1040, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "s2", room: "D", x: 1520, y: 1320, w: 120, h: 40, horiz: true, spawnX: 1580, spawnY: 1420, winX: 1580, winY: 1362, inX: 1580, inY: 1275, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "e2", room: "D", x: 2040, y: 900, w: 40, h: 120, horiz: false, spawnX: 2140, spawnY: 960, winX: 2082, winY: 960, inX: 1995, inY: 960, boards: 5, maxBoards: 5, tearTimer: 0 },
     ];
   }
 
   const MAP_DEFS = {
+    // BUNKER: Square command room + WIDE LONG hallway (B) + compact bunker (C) + HUGE Reactor arena (D)
     bunker: {
       id: "bunker",
-      labels: { A: "BUNKER", B: "ARMORY", C: "GENERATORS", D: "LAB CORE" },
-      floors: { A: "#2b2520", B: "#2b2e33", C: "#272b28", D: "#262830" },
-      lockedFloor: "#17191d",
-      playerSpawn: { x: 420, y: 440 },
-      doorCosts: { north: 750, west: 750, east: 1250, south: 1250 },
-      coverWalls: [
-        { x: 540, y: 400, w: 72, h: 90 },
-        { x: 1510, y: 400, w: 80, h: 80 },
-        { x: 560, y: 1000, w: 96, h: 64 },
-        { x: 1480, y: 990, w: 90, h: 90 },
+      rooms: {
+        A: { id: "A", x: 160, y: 160, w: 680, h: 600 },   // Command
+        B: { id: "B", x: 880, y: 160, w: 1160, h: 320 },  // WIDE LONG HALLWAY!
+        C: { id: "C", x: 160, y: 800, w: 680, h: 520 },   // Bunker Cell
+        D: { id: "D", x: 880, y: 520, w: 1160, h: 800 },  // HUGE Reactor Hall!
+      },
+      labels: { A: "COMMAND", B: "LONG CORRIDOR", C: "ARMORY", D: "REACTOR HALL" },
+      floors: { A: "#2b2520", B: "#2f333a", C: "#272b28", D: "#242830" },
+      lockedFloor: "#16181c",
+      barricadeRoomOverrides: { w2: "C", s1: "C" },
+      playerSpawn: { x: 400, y: 450 },
+      interiorWalls: [
+        // Vertical x:840..880 (doors: y 240..400 A<->B, y 560..700 A<->D, y 960..1120 C<->D)
+        { x: 840, y: 160, w: 40, h: 80 },
+        { x: 840, y: 400, w: 40, h: 160 },
+        { x: 840, y: 700, w: 40, h: 260 },
+        { x: 840, y: 1120, w: 40, h: 200 },
+        // Horizontal left y:760..800 (door: x 420..580 A<->C)
+        { x: 160, y: 760, w: 260, h: 40 },
+        { x: 580, y: 760, w: 260, h: 40 },
+        // Horizontal right y:480..520 (door: x 1500..1680 B<->D)
+        { x: 880, y: 480, w: 620, h: 40 },
+        { x: 1680, y: 480, w: 360, h: 40 },
+        // Cover props / Reactor pillars (spaced for looping!)
+        { x: 440, y: 410, w: 66, h: 86 },
+        { x: 1210, y: 280, w: 90, h: 52 },
+        { x: 450, y: 1010, w: 80, h: 72 },
+        { x: 1260, y: 790, w: 120, h: 120 },
+        { x: 1660, y: 800, w: 72, h: 100 },
+      ],
+      doors: [
+        { id: "ab", from: "A", to: "B", x: 840, y: 240, w: 40, h: 160, cx: 860, cy: 320, cost: 750, open: false },
+        { id: "ac", from: "A", to: "C", x: 420, y: 760, w: 160, h: 40, cx: 500, cy: 780, cost: 750, open: false },
+        { id: "ad", from: "A", to: "D", x: 840, y: 560, w: 40, h: 140, cx: 860, cy: 630, cost: 1250, open: false },
+        { id: "bd", from: "B", to: "D", x: 1500, y: 480, w: 180, h: 40, cx: 1590, cy: 500, cost: 1000, open: false },
+        { id: "cd", from: "C", to: "D", x: 840, y: 960, w: 40, h: 160, cx: 860, cy: 1040, cost: 1000, open: false },
       ],
       wallBuys: [
-        { weaponId: "mp5k", x: 860, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
-        { weaponId: "m870", x: 340, y: 718, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
-        { weaponId: "ak47", x: 1320, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
-        { weaponId: "thompson", x: 340, y: 1318, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
+        { weaponId: "mp5k", x: 720, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 280, y: 758, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1280, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "thompson", x: 310, y: 1318, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
       ],
       perks: [
-        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 205, y: 180, w: 62, h: 42 },
-        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 180, w: 62, h: 42 },
-        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 200, y: 800, w: 62, h: 42 },
-        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1200, y: 650, w: 62, h: 42 },
-        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 880, y: 1245, w: 62, h: 42 },
-        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1200, y: 780, w: 62, h: 42 },
-        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1940, y: 785, w: 62, h: 42 },
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 200, y: 182, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 178, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 195, y: 825, w: 62, h: 42 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1060, y: 545, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 740, y: 1245, w: 62, h: 42 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1000, y: 398, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1930, y: 560, w: 62, h: 42 },
       ],
-      mysteryBox: { x: 1820, y: 1210, w: 100, h: 52, cost: 950 },
-      workbench: { x: 930, y: 600, w: 80, h: 64 },
-      pap: { x: 1890, y: 1000, w: 78, h: 72, cost: 5000, repackCost: 2500 },
+      mysteryBox: { x: 1810, y: 1200, w: 100, h: 52, cost: 950 },
+      workbench: { x: 200, y: 665, w: 78, h: 62 },
+      pap: { x: 1860, y: 740, w: 78, h: 72, cost: 5000, repackCost: 2500 },
       parts: () => [
-        { id: "s1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 340, y: 580, picked: false },
-        { id: "s2", room: "C", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 760, y: 1120, picked: false },
+        { id: "s1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 700, y: 640, picked: false },
+        { id: "s2", room: "C", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 690, y: 1090, picked: false },
         { id: "p1", room: "B", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 1760, y: 310, picked: false },
-        { id: "p2", room: "D", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1320, y: 1140, picked: false },
-        { id: "c1", room: "A", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 890, y: 290, picked: false },
-        { id: "c2", room: "D", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1740, y: 890, picked: false },
+        { id: "p2", room: "D", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1120, y: 1110, picked: false },
+        { id: "c1", room: "B", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 1100, y: 240, picked: false },
+        { id: "c2", room: "D", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1490, y: 1180, picked: false },
       ],
     },
+    // THEATER: TALL VERTICAL FOYER (A) + WIDE GALLERY (B) + VIP LOUNGE (C) + GRAND STAGE (D)
     theater: {
       id: "theater",
-      labels: { A: "LOBBY", B: "DRESSING HALL", C: "WEST BALCONY", D: "MAIN STAGE" },
-      floors: { A: "#3a1e24", B: "#31242b", C: "#2d2328", D: "#382e22" },
-      lockedFloor: "#1b1416",
       hasCarpet: true,
-      playerSpawn: { x: 420, y: 440 },
-      doorCosts: { north: 750, west: 1000, east: 1250, south: 1250 },
-      coverWalls: [
-        { x: 520, y: 380, w: 100, h: 52 },
-        { x: 1470, y: 360, w: 62, h: 62 },
-        { x: 520, y: 1000, w: 64, h: 64 },
-        { x: 1410, y: 980, w: 62, h: 62 },
-        { x: 1690, y: 980, w: 62, h: 62 },
+      rooms: {
+        A: { id: "A", x: 160, y: 160, w: 400, h: 1160 },  // ULTRA TALL VERTICAL FOYER!
+        B: { id: "B", x: 600, y: 160, w: 1440, h: 500 },  // WIDE LONG GALLERY!
+        C: { id: "C", x: 600, y: 700, w: 580, h: 620 },   // VIP Lounge
+        D: { id: "D", x: 1220, y: 700, w: 820, h: 620 },  // MAIN STAGE!
+      },
+      labels: { A: "FOYER", B: "UPPER GALLERY", C: "LOUNGE", D: "MAIN STAGE" },
+      floors: { A: "#3c1f26", B: "#2f242c", C: "#2d2328", D: "#3b3022" },
+      lockedFloor: "#1b1416",
+      barricadeRoomOverrides: { n1: "B", s1: "C", w2: "A" },
+      playerSpawn: { x: 350, y: 720 },
+      interiorWalls: [
+        // Vertical x:560..600 (doors: y 320..480 A<->B, y 920..1080 A<->C)
+        { x: 560, y: 160, w: 40, h: 160 },
+        { x: 560, y: 480, w: 40, h: 440 },
+        { x: 560, y: 1080, w: 40, h: 240 },
+        // Horizontal y:660..700 (doors: x 800..960 B<->C, x 1540..1720 B<->D)
+        { x: 600, y: 660, w: 200, h: 40 },
+        { x: 960, y: 660, w: 580, h: 40 },
+        { x: 1720, y: 660, w: 320, h: 40 },
+        // Vertical x:1180..1220 (door: y 920..1100 C<->D)
+        { x: 1180, y: 700, w: 40, h: 220 },
+        { x: 1180, y: 1100, w: 40, h: 220 },
+        // Theater pillars / booths
+        { x: 330, y: 540, w: 56, h: 56 },
+        { x: 980, y: 360, w: 72, h: 72 },
+        { x: 1520, y: 360, w: 72, h: 72 },
+        { x: 850, y: 980, w: 76, h: 60 },
+        { x: 1530, y: 950, w: 66, h: 66 },
+      ],
+      doors: [
+        { id: "ab", from: "A", to: "B", x: 560, y: 320, w: 40, h: 160, cx: 580, cy: 400, cost: 750, open: false },
+        { id: "ac", from: "A", to: "C", x: 560, y: 920, w: 40, h: 160, cx: 580, cy: 1000, cost: 750, open: false },
+        { id: "bc", from: "B", to: "C", x: 800, y: 660, w: 160, h: 40, cx: 880, cy: 680, cost: 1000, open: false },
+        { id: "bd", from: "B", to: "D", x: 1540, y: 660, w: 180, h: 40, cx: 1630, cy: 680, cost: 1250, open: false },
+        { id: "cd", from: "C", to: "D", x: 1180, y: 920, w: 40, h: 180, cx: 1200, cy: 1010, cost: 1000, open: false },
       ],
       wallBuys: [
-        { weaponId: "mp5k", x: 860, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
-        { weaponId: "m870", x: 340, y: 718, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
-        { weaponId: "ak47", x: 1320, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
-        { weaponId: "thompson", x: 340, y: 1318, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
+        { weaponId: "mp5k", x: 195, y: 690, nx: 1, ny: 0, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 350, y: 1280, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1180, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "thompson", x: 880, y: 1280, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
       ],
       perks: [
-        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 205, y: 180, w: 62, h: 42 },
-        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 180, w: 62, h: 42 },
-        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 200, y: 800, w: 62, h: 42 },
-        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1200, y: 785, w: 62, h: 42 },
-        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 880, y: 1245, w: 62, h: 42 },
-        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1200, y: 650, w: 62, h: 42 },
-        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1940, y: 785, w: 62, h: 42 },
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 205, y: 182, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 182, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 205, y: 1245, w: 62, h: 42 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 640, y: 1245, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1260, y: 1245, w: 62, h: 42 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 640, y: 182, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1930, y: 740, w: 62, h: 42 },
       ],
-      mysteryBox: { x: 1820, y: 1210, w: 100, h: 52, cost: 950 },
-      workbench: { x: 920, y: 600, w: 80, h: 64 },
-      pap: { x: 1545, y: 1125, w: 78, h: 72, cost: 5000, repackCost: 2500 },
+      mysteryBox: { x: 1830, y: 1200, w: 100, h: 52, cost: 950 },
+      workbench: { x: 455, y: 710, w: 72, h: 66 },
+      pap: { x: 1820, y: 970, w: 78, h: 72, cost: 5000, repackCost: 2500 },
       parts: () => [
-        { id: "ts1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 320, y: 580, picked: false },
+        { id: "ts1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 350, y: 280, picked: false },
         { id: "ts2", room: "B", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1760, y: 310, picked: false },
-        { id: "tp1", room: "C", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 330, y: 1170, picked: false },
-        { id: "tp2", room: "D", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1840, y: 920, picked: false },
-        { id: "tc1", room: "B", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 1320, y: 310, picked: false },
-        { id: "tc2", room: "C", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 850, y: 900, picked: false },
+        { id: "tp1", room: "C", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 1050, y: 1180, picked: false },
+        { id: "tp2", room: "D", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1350, y: 810, picked: false },
+        { id: "tc1", room: "B", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 1250, y: 490, picked: false },
+        { id: "tc2", room: "C", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 690, y: 810, picked: false },
       ],
     },
   };
@@ -443,8 +460,10 @@
   function applyMap(mapId) {
     currentMapDef = MAP_DEFS[mapId] || MAP_DEFS.bunker;
     selectedMapId = currentMapDef.id;
-    DOORS = makeSharedDoors(currentMapDef.doorCosts);
-    STATIC_WALLS = [...makeSharedInteriorDividers(), ...currentMapDef.coverWalls.map((w) => ({ ...w }))];
+    ROOMS = currentMapDef.rooms;
+    OUTER_WALLS = makeSharedOuterWalls();
+    DOORS = currentMapDef.doors.map((d) => ({ ...d }));
+    STATIC_WALLS = currentMapDef.interiorWalls.map((w) => ({ ...w }));
     WALL_BUYS = currentMapDef.wallBuys.map((w) => ({ ...w }));
     PERK_MACHINES = currentMapDef.perks.map((p) => ({ ...p }));
     MYSTERY_BOX = { ...currentMapDef.mysteryBox };
@@ -453,12 +472,19 @@
   }
 
   function roomOf(x, y) {
-    const east = x >= 1100;
-    const south = y >= 740;
-    if (!east && !south) return "A";
-    if (east && !south) return "B";
-    if (!east && south) return "C";
-    return "D";
+    for (const id of ["A", "B", "C", "D"]) {
+      const rm = ROOMS[id];
+      if (rm && x >= rm.x && x <= rm.x + rm.w && y >= rm.y && y <= rm.y + rm.h) return id;
+    }
+    // Nearest room center fallback (e.g. inside doorway gap)
+    let best = "A";
+    let bestD = Infinity;
+    for (const id of ["A", "B", "C", "D"]) {
+      const rm = ROOMS[id];
+      const d = Math.hypot(x - (rm.x + rm.w / 2), y - (rm.y + rm.h / 2));
+      if (d < bestD) { bestD = d; best = id; }
+    }
+    return best;
   }
 
   function computeUnlockedRooms() {
@@ -522,6 +548,9 @@
   let papUnlocked;
   let unlockedRooms;
   let aatCooldown;
+  let isHoundRound;
+  let comboCount;
+  let comboTimer;
   let round;
   let roundState; // "active" | "intermission"
   let roundTimer;
@@ -569,6 +598,13 @@
     fxArcs = [];
     fxWaves = [];
     barricades = makeSharedBarricades();
+    if (currentMapDef.barricadeRoomOverrides) {
+      for (const b of barricades) {
+        if (currentMapDef.barricadeRoomOverrides[b.id]) {
+          b.room = currentMapDef.barricadeRoomOverrides[b.id];
+        }
+      }
+    }
     mapParts = currentMapDef.parts();
     partsCollected = { shield: 0, pap: 0, cryo: 0 };
     shieldCrafted = false;
@@ -576,6 +612,9 @@
     papUnlocked = false;
     unlockedRooms = computeUnlockedRooms();
     aatCooldown = 0;
+    isHoundRound = false;
+    comboCount = 0;
+    comboTimer = 0;
     round = 1;
     roundState = "active";
     roundTimer = 0;
@@ -680,25 +719,79 @@
   function startNextRound() {
     round += 1;
     roundState = "active";
-    zombiesToSpawn = Math.floor(6 + round * 3.2);
+    isHoundRound = round % 4 === 0;
+    zombiesToSpawn = isHoundRound
+      ? Math.floor(7 + round * 1.4)
+      : Math.floor(6 + round * 3.2);
     spawnTimer = 0.6;
     repairPointsThisRound = 0;
     sfx.roundStart();
+    if (isHoundRound) {
+      flashAlpha = 0.32;
+      addPopup("HELLHOUND ROUND!", player.x, player.y - 44, "#ff5b42");
+    }
   }
 
   function spawnZombie() {
+    if (isHoundRound) {
+      const unlockedList = Array.from(unlockedRooms);
+      const rmId = unlockedList[Math.floor(Math.random() * unlockedList.length)];
+      const rm = ROOMS[rmId];
+      const hx = clamp(rm.x + rand(80, rm.w - 80), rm.x + 60, rm.x + rm.w - 60);
+      const hy = clamp(rm.y + rand(80, rm.h - 80), rm.y + 60, rm.y + rm.h - 60);
+      const hp = Math.round(45 + round * 16);
+      spawnSparks(hx, hy, "#ff5b36", 12);
+      zombies.push({
+        x: hx, y: hy, radius: 14, angle: 0,
+        hp, maxHp: hp,
+        speed: clamp(165 + round * 7, 165, 245),
+        kind: "hound",
+        state: "chase",
+        barricadeId: null,
+        attackCd: 0, hitFlash: 0, stunTimer: 0, freezeTimer: 0, burnTimer: 0,
+        walkPhase: rand(0, Math.PI * 2),
+        tint: "#b82d24",
+      });
+      return;
+    }
+
     const available = barricades.filter((b) => unlockedRooms.has(b.room));
     const b = available[Math.floor(Math.random() * available.length)];
-    const hp = Math.round(55 + (round - 1) * 42 + (round > 6 ? (round - 6) * 28 : 0));
+    const baseHp = Math.round(55 + (round - 1) * 42 + (round > 6 ? (round - 6) * 28 : 0));
     const baseSpeed = clamp(66 + round * 8 + rand(-8, 16), 60, 178);
-    const isRunner = round >= 3 && Math.random() < clamp((round - 2) * 0.1, 0, 0.45);
+
+    // Variety archetypes!
+    let kind = "normal";
+    let radius = 17;
+    let hp = baseHp;
+    let speed = baseSpeed;
+    let tint = Math.random() < 0.35 ? "#5a7254" : "#6c7a5f";
+
+    const roll = Math.random();
+    if (round >= 3 && roll < 0.14) {
+      kind = "brute";
+      radius = 23;
+      hp = Math.round(baseHp * 2.55);
+      speed = baseSpeed * 0.72;
+      tint = "#494d57";
+    } else if (round >= 4 && roll < 0.30) {
+      kind = "sprinter";
+      radius = 15;
+      hp = Math.round(baseHp * 0.85);
+      speed = baseSpeed * 1.38;
+      tint = "#99653c";
+    } else if (round >= 3 && roll < 0.50) {
+      speed = baseSpeed * 1.2;
+    }
+
     zombies.push({
       x: b.spawnX + rand(-18, 18),
       y: b.spawnY + rand(-18, 18),
-      radius: 17,
+      radius,
       angle: 0,
       hp, maxHp: hp,
-      speed: isRunner ? baseSpeed * 1.24 : baseSpeed,
+      speed,
+      kind,
       state: "toWindow", // toWindow | breaking | entering | chase
       barricadeId: b.id,
       attackCd: 0,
@@ -707,7 +800,7 @@
       freezeTimer: 0,
       burnTimer: 0,
       walkPhase: rand(0, Math.PI * 2),
-      tint: Math.random() < 0.35 ? "#5a7254" : "#6c7a5f",
+      tint,
     });
   }
 
@@ -998,7 +1091,12 @@
     hitMarkerTimer = 0.11;
 
     if (z.hp <= 0) {
-      const killPts = isMelee ? 130 : Math.random() < 0.25 ? 100 : 60;
+      comboCount += 1;
+      comboTimer = 3.2;
+      const killPts = z.kind === "brute" ? 150
+        : z.kind === "hound" ? 80
+        : isMelee ? 130
+        : Math.random() < 0.25 ? 100 : 60;
       addPoints(killPts, z.x, z.y - 12, true);
       totalKills += 1;
       maybeDropPowerup(z.x, z.y);
@@ -1344,6 +1442,10 @@
     if (player.hitInvuln > 0) player.hitInvuln -= dt;
     if (repairCooldown > 0) repairCooldown -= dt;
     if (aatCooldown > 0) aatCooldown = Math.max(0, aatCooldown - dt);
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) comboCount = 0;
+    }
 
     if (buffs.instakill > 0) buffs.instakill = Math.max(0, buffs.instakill - dt);
     if (buffs.doublePoints > 0) buffs.doublePoints = Math.max(0, buffs.doublePoints - dt);
@@ -1446,6 +1548,10 @@
           spawnTimer = Math.max(0.45, 1.85 - round * 0.14);
         }
       } else if (zombies.length === 0) {
+        if (isHoundRound) {
+          powerups.push({ x: player.x + rand(-40, 40), y: player.y + rand(-40, 40), type: "maxammo", life: 25, bob: 0 });
+          addPopup("FETCH ME... MAX AMMO!", player.x, player.y - 44, "#7cff9b");
+        }
         roundState = "intermission";
         roundTimer = 3.2;
       }
@@ -1747,19 +1853,35 @@
       ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
 
       if (id === "A" && currentMapDef.hasCarpet) {
+        // Vertical grand red carpet runner down the tall Foyer wing
         ctx.fillStyle = "#5c1f24";
-        ctx.fillRect(rm.x + 120, rm.y + 220, rm.w - 120, 120);
+        ctx.fillRect(rm.x + 120, rm.y + 40, 160, rm.h - 80);
         ctx.strokeStyle = "rgba(232,190,94,0.45)";
         ctx.lineWidth = 3;
-        ctx.strokeRect(rm.x + 120, rm.y + 220, rm.w - 120, 120);
+        ctx.strokeRect(rm.x + 120, rm.y + 40, 160, rm.h - 80);
+      } else if (id === "B" && currentMapDef.hasCarpet && open) {
+        // Upper gallery subtle red carpet walkway
+        ctx.fillStyle = "rgba(92, 31, 36, 0.55)";
+        ctx.fillRect(rm.x + 40, rm.y + rm.h / 2 - 48, rm.w - 80, 96);
       } else if (id === "D" && currentMapDef.hasCarpet && open) {
         // Theater main stage spotlight & velvet curtain
-        ctx.fillStyle = "rgba(180, 38, 42, 0.25)";
+        ctx.fillStyle = "rgba(180, 38, 42, 0.28)";
         ctx.fillRect(rm.x + rm.w - 42, rm.y, 42, rm.h);
         const sg = ctx.createRadialGradient(rm.x + rm.w / 2, rm.y + rm.h / 2, 40, rm.x + rm.w / 2, rm.y + rm.h / 2, 340);
-        sg.addColorStop(0, "rgba(255, 226, 150, 0.16)");
+        sg.addColorStop(0, "rgba(255, 226, 150, 0.2)");
         sg.addColorStop(1, "rgba(255, 226, 150, 0)");
         ctx.fillStyle = sg;
+        ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
+      } else if (id === "B" && !currentMapDef.hasCarpet && open) {
+        // Bunker long corridor warning strip
+        ctx.fillStyle = "rgba(242, 193, 78, 0.14)";
+        ctx.fillRect(rm.x + 20, rm.y + rm.h / 2 - 6, rm.w - 40, 12);
+      } else if (id === "D" && !currentMapDef.hasCarpet && open) {
+        // Reactor Hall emergency glow ring
+        const rg = ctx.createRadialGradient(1320, 850, 30, 1320, 850, 320);
+        rg.addColorStop(0, "rgba(75, 210, 255, 0.14)");
+        rg.addColorStop(1, "rgba(75, 210, 255, 0)");
+        ctx.fillStyle = rg;
         ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
       }
 
@@ -1800,8 +1922,7 @@
     ctx.strokeStyle = "#181a1e";
     ctx.lineWidth = 3;
 
-    const wallRects = makeSharedOuterWalls();
-    for (const r of wallRects.concat(STATIC_WALLS)) {
+    for (const r of OUTER_WALLS.concat(STATIC_WALLS)) {
       ctx.fillRect(r.x, r.y, r.w, r.h);
       ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
@@ -2000,27 +2121,48 @@
       ctx.rotate(z.angle);
       const sway = Math.sin(z.walkPhase) * 3;
 
-      // Arms reaching out
-      ctx.fillStyle = z.hitFlash > 0 ? "#fff" : z.tint;
-      ctx.fillRect(6, -13 + sway, 16, 6);
-      ctx.fillRect(6, 7 - sway, 16, 6);
+      // Distinct Hellhound silhouette!
+      if (z.kind === "hound") {
+        ctx.fillStyle = z.hitFlash > 0 ? "#fff" : "#8f1d18";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = z.hitFlash > 0 ? "#fff" : "#ff6a2b";
+        ctx.beginPath();
+        ctx.arc(13, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe65c";
+        ctx.fillRect(16, -3.5, 3, 2.2);
+        ctx.fillRect(16, 1.3, 3, 2.2);
+      } else {
+        // Arms reaching out
+        const armW = z.kind === "brute" ? 20 : 16;
+        ctx.fillStyle = z.hitFlash > 0 ? "#fff" : z.tint;
+        ctx.fillRect(6, -z.radius + 3 + sway, armW, z.kind === "brute" ? 8 : 6);
+        ctx.fillRect(6, z.radius - 9 - sway, armW, z.kind === "brute" ? 8 : 6);
 
-      // Shoulders/body
-      ctx.fillStyle = z.hitFlash > 0 ? "#ffe0e0" : "#3b3835";
-      ctx.beginPath();
-      ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
-      ctx.fill();
+        // Shoulders/body
+        ctx.fillStyle = z.hitFlash > 0 ? "#ffe0e0" : z.kind === "brute" ? "#292d36" : z.kind === "sprinter" ? "#5c2e1b" : "#3b3835";
+        ctx.beginPath();
+        ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
+        ctx.fill();
+        if (z.kind === "brute") {
+          ctx.strokeStyle = "#8a92a6";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
 
-      // Head
-      ctx.fillStyle = z.hitFlash > 0 ? "#fff" : z.tint;
-      ctx.beginPath();
-      ctx.arc(2, 0, 11, 0, Math.PI * 2);
-      ctx.fill();
+        // Head
+        ctx.fillStyle = z.hitFlash > 0 ? "#fff" : z.tint;
+        ctx.beginPath();
+        ctx.arc(2, 0, z.kind === "brute" ? 13 : 11, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Glowing yellow/red eyes
-      ctx.fillStyle = z.stunTimer > 0 ? "#66e8ff" : round >= 5 ? "#ff4e3b" : "#ffe65c";
-      ctx.fillRect(9, -4, 3, 2.5);
-      ctx.fillRect(9, 1.5, 3, 2.5);
+        // Glowing eyes
+        ctx.fillStyle = z.stunTimer > 0 ? "#66e8ff" : z.kind === "sprinter" ? "#ff9233" : round >= 5 ? "#ff4e3b" : "#ffe65c";
+        ctx.fillRect(9, -4, 3, 2.5);
+        ctx.fillRect(9, 1.5, 3, 2.5);
+      }
 
       // Electric stun or frost ring
       if (z.stunTimer > 0) {
@@ -2291,11 +2433,13 @@
     ctx.arc(toMmX(player.x), toMmY(player.y), 3.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Top-center active buffs
+    // Top-center active buffs & combo
     let bx = viewW / 2;
     const activeBuffs = [];
+    if (isHoundRound && roundState === "active") activeBuffs.push({ label: "HELLHOUND ROUND", color: "#ff5c42" });
     if (buffs.instakill > 0) activeBuffs.push({ label: `INSTA-KILL  ${Math.ceil(buffs.instakill)}s`, color: "#ff6666" });
     if (buffs.doublePoints > 0) activeBuffs.push({ label: `DOUBLE POINTS  ${Math.ceil(buffs.doublePoints)}s`, color: "#66f2ff" });
+    if (comboCount >= 3) activeBuffs.push({ label: `COMBO x${comboCount}!`, color: "#ffe066" });
     if (roundState === "intermission") activeBuffs.push({ label: `NEXT ROUND IN ${Math.ceil(roundTimer)}...`, color: "#ffd86b" });
     activeBuffs.forEach((bf, i) => {
       ctx.fillStyle = "rgba(12,14,18,0.78)";
@@ -2457,7 +2601,8 @@
     if (mode === "title") {
       // Atmospheric background preview
       ctx.save();
-      ctx.translate(viewW / 2 - 620, viewH / 2 - 440);
+      const sp = currentMapDef ? currentMapDef.playerSpawn : { x: 400, y: 450 };
+      ctx.translate(viewW / 2 - sp.x, viewH / 2 - sp.y);
       drawFloor();
       drawWallsAndBarricades();
       drawInteractables();
