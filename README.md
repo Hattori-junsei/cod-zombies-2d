@@ -15,7 +15,11 @@
 - `R`: リロード
 - `F` / `V` / `右クリック`: ナイフ近接攻撃
 - `E`: 壁武器購入・弾薬補充 / ドア解放 / パーク購入 / ミステリーボックス / バリケード修理（長押し）
-- `1` / `2` / `マウスホイール`: 武器切替
+- `1` / `2` / `3` / `マウスホイール`: 武器切替（Mule Kick取得で3枠）
+
+## 主な実装要素
+- **ワンダーウェポン（ミステリーボックス）**: `RAY GUN` / `THUNDERGUN` / `WUNDERWAFFE DG-2`
+- **パーク（7種）**: `QUICK REVIVE` / `SPEED COLA` / `ELECTRIC CHERRY` / `JUGGERNOG` / `DOUBLE TAP` / `STAMIN-UP` / `MULE KICK`
 
 ## GitHub Pages で公開する手順
 1. GitHub で新しいリポジトリを作成し、このフォルダの中身（`index.html`, `style.css`, `game.js`, `README.md`）をプッシュします。

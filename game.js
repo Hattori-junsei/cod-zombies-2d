@@ -120,6 +120,21 @@
       playNoise(0.85, 0.25, 280, "lowpass");
       playTone(90, 0.8, "sawtooth", 0.14, 28);
     },
+    thundergun() {
+      playNoise(0.45, 0.3, 320, "lowpass");
+      playTone(135, 0.38, "sawtooth", 0.16, 28);
+      playTone(72, 0.42, "triangle", 0.14, 24);
+    },
+    lightning() {
+      playNoise(0.22, 0.16, 2400, "highpass");
+      playTone(1240, 0.16, "sawtooth", 0.08, 190);
+      setTimeout(() => playTone(880, 0.14, "square", 0.05, 160), 40);
+    },
+    revive() {
+      [523, 659, 784, 1047, 1318].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.24, "sine", 0.09), i * 70);
+      });
+    },
     boxTick() { playTone(420 + Math.random() * 260, 0.05, "square", 0.04); },
   };
 
@@ -163,11 +178,22 @@
     raygun: {
       id: "raygun", name: "RAY GUN", damage: 240, fireRate: 0.26, auto: true,
       magSize: 20, maxReserve: 120, reloadTime: 1.75, pellets: 1, spread: 0.02,
-      bulletSpeed: 840, color: "#4dff88", range: 920, splash: 92,
+      bulletSpeed: 840, color: "#4dff88", range: 920, splash: 92, wonder: true,
+    },
+    thundergun: {
+      id: "thundergun", name: "THUNDERGUN", damage: 1200, fireRate: 0.85, auto: false,
+      magSize: 2, maxReserve: 12, reloadTime: 2.2, pellets: 1, spread: 0,
+      bulletSpeed: 0, color: "#a8e6ff", range: 290, wonder: true, isThunder: true,
+    },
+    wunderwaffe: {
+      id: "wunderwaffe", name: "WUNDERWAFFE DG-2", damage: 950, fireRate: 0.72, auto: false,
+      magSize: 3, maxReserve: 15, reloadTime: 2.35, pellets: 1, spread: 0.015,
+      bulletSpeed: 980, color: "#5be7ff", range: 940, wonder: true, isTesla: true,
     },
   };
 
-  const BOX_POOL = ["thompson", "m870", "ak47", "deagle", "mg42", "raygun"];
+  const BOX_POOL = ["thompson", "m870", "ak47", "deagle", "mg42", "raygun", "thundergun", "wunderwaffe"];
+  const WONDER_POOL = ["raygun", "thundergun", "wunderwaffe"];
 
   function createWeaponInstance(id) {
     const def = WEAPON_DEFS[id];
@@ -210,9 +236,15 @@
   ];
 
   const PERK_MACHINES = [
-    { id: "speed", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 192, w: 62, h: 42 },
-    { id: "jugg", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1065, y: 888, w: 62, h: 42 },
-    { id: "dtap", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1605, y: 270, w: 42, h: 62 },
+    // West room (Starting room)
+    { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 195, y: 868, w: 62, h: 42 },
+    { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 172, w: 62, h: 42 },
+    { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 172, y: 509, w: 42, h: 62 },
+    // East room (Sector B)
+    { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1065, y: 868, w: 62, h: 42 },
+    { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1588, y: 270, w: 42, h: 62 },
+    { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1445, y: 172, w: 62, h: 42 },
+    { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1320, y: 868, w: 62, h: 42 },
   ];
 
   const MYSTERY_BOX = { x: 1510, y: 825, w: 100, h: 52, cost: 950 };
@@ -235,6 +267,8 @@
   let decals;
   let popups;
   let powerups;
+  let fxArcs;
+  let fxWaves;
   let barricades;
   let doorOpen;
   let round;
@@ -268,7 +302,8 @@
       reloadDuration: 0,
       knifeCooldown: 0,
       knifeSwing: 0,
-      perks: { jugg: false, speed: false, dtap: false },
+      perks: { qrev: false, jugg: false, speed: false, dtap: false, stam: false, mule: false, echerry: false },
+      quickRevivePurchases: 0,
       muzzleFlash: 0,
       walkPhase: 0,
     };
@@ -278,6 +313,8 @@
     decals = [];
     popups = [];
     powerups = [];
+    fxArcs = [];
+    fxWaves = [];
     barricades = createBarricades();
     doorOpen = false;
     round = 1;
@@ -407,6 +444,7 @@
       barricadeId: b.id,
       attackCd: 0,
       hitFlash: 0,
+      stunTimer: 0,
       walkPhase: rand(0, Math.PI * 2),
       tint: Math.random() < 0.35 ? "#5a7254" : "#6c7a5f",
     });
@@ -447,6 +485,114 @@
     }
   }
 
+  function spawnLightningArc(x1, y1, x2, y2, color = "#62ebff", width = 3) {
+    const segs = 6;
+    const pts = [{ x: x1, y: y1 }];
+    for (let i = 1; i < segs; i++) {
+      const t = i / segs;
+      pts.push({
+        x: x1 + (x2 - x1) * t + rand(-18, 18),
+        y: y1 + (y2 - y1) * t + rand(-18, 18),
+      });
+    }
+    pts.push({ x: x2, y: y2 });
+    fxArcs.push({ points: pts, color, width, life: 0.24, maxLife: 0.24 });
+  }
+
+  function triggerElectricCherry() {
+    const radius = 165;
+    sfx.lightning();
+    fxWaves.push({
+      x: player.x, y: player.y, angle: 0, halfAngle: Math.PI,
+      radius: 20, maxRadius: radius, color: "#a870ff",
+      life: 0.28, maxLife: 0.28, fullCircle: true,
+    });
+    for (let i = zombies.length - 1; i >= 0; i--) {
+      const z = zombies[i];
+      if (dist(player.x, player.y, z.x, z.y) <= radius) {
+        spawnLightningArc(player.x, player.y, z.x, z.y, "#c196ff", 2.8);
+        z.stunTimer = Math.max(z.stunTimer, 1.8);
+        damageZombie(i, 125, Math.atan2(z.y - player.y, z.x - player.x), false);
+      }
+    }
+  }
+
+  function fireThundergun(def, dtapDmg) {
+    sfx.thundergun();
+    screenShake = Math.max(screenShake, 12);
+    const range = def.range;
+    const halfCone = 0.56;
+    fxWaves.push({
+      x: player.x, y: player.y, angle: player.angle, halfAngle: halfCone,
+      radius: 22, maxRadius: range, color: "#b5ecff",
+      life: 0.34, maxLife: 0.34, fullCircle: false,
+    });
+    spawnSparks(
+      player.x + Math.cos(player.angle) * 32,
+      player.y + Math.sin(player.angle) * 32,
+      "#d4f4ff",
+      14
+    );
+
+    let hitAny = false;
+    for (let i = zombies.length - 1; i >= 0; i--) {
+      const z = zombies[i];
+      const d = dist(player.x, player.y, z.x, z.y);
+      if (d > range + z.radius) continue;
+      const toZ = Math.atan2(z.y - player.y, z.x - player.x);
+      let diff = toZ - player.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > halfCone) continue;
+
+      // Huge knockback for survivors
+      const push = 160;
+      z.x += Math.cos(toZ) * push;
+      z.y += Math.sin(toZ) * push;
+      z.stunTimer = Math.max(z.stunTimer, 0.7);
+      damageZombie(i, def.damage * dtapDmg, toZ, false);
+      hitAny = true;
+    }
+    if (hitAny) hitMarkerTimer = 0.16;
+  }
+
+  function triggerChainLightning(hitZombie, damage) {
+    sfx.lightning();
+    screenShake = Math.max(screenShake, 6);
+    const hitSet = new Set();
+    const chain = [];
+    let current = hitZombie;
+
+    for (let step = 0; step < 7 && current; step++) {
+      hitSet.add(current);
+      chain.push(current);
+      let next = null;
+      let bestD = 200;
+      for (const z of zombies) {
+        if (hitSet.has(z)) continue;
+        const d = dist(current.x, current.y, z.x, z.y);
+        if (d < bestD) {
+          bestD = d;
+          next = z;
+        }
+      }
+      current = next;
+    }
+
+    for (let c = 0; c < chain.length - 1; c++) {
+      spawnLightningArc(chain[c].x, chain[c].y, chain[c + 1].x, chain[c + 1].y, "#5be7ff", 3.5);
+    }
+
+    // Apply damage in reverse index order
+    for (const target of chain) {
+      const idx = zombies.indexOf(target);
+      if (idx !== -1) {
+        spawnSparks(target.x, target.y, "#7df2ff", 6);
+        damageZombie(idx, damage, rand(0, Math.PI * 2), false);
+      }
+    }
+  }
+
   // ---------- Actions ----------
   function startReload() {
     if (player.reloading) return;
@@ -458,6 +604,9 @@
     player.reloadDuration = def.reloadTime * speedMult;
     player.reloadTimer = player.reloadDuration;
     sfx.reload();
+    if (player.perks.echerry) {
+      triggerElectricCherry();
+    }
   }
 
   function finishReload() {
@@ -487,8 +636,9 @@
       player.reloading = false;
       return;
     }
+    const maxSlots = player.perks.mule ? 3 : 2;
     const inst = createWeaponInstance(weaponId);
-    if (player.weapons.length < 2) {
+    if (player.weapons.length < maxSlots) {
       player.weapons.push(inst);
       player.slot = player.weapons.length - 1;
     } else {
@@ -512,7 +662,14 @@
     const dtapDmg = player.perks.dtap ? 1.35 : 1;
     player.fireCooldown = def.fireRate * dtapFire;
     player.muzzleFlash = 0.06;
-    screenShake = Math.max(screenShake, def.pellets > 1 ? 6 : def.id === "raygun" ? 5 : 2.2);
+
+    if (def.isThunder) {
+      fireThundergun(def, dtapDmg);
+      if (inst.mag === 0 && inst.reserve > 0) startReload();
+      return;
+    }
+
+    screenShake = Math.max(screenShake, def.pellets > 1 ? 6 : def.wonder ? 5 : 2.2);
     sfx.shoot(def);
 
     const muzzleX = player.x + Math.cos(player.angle) * 24;
@@ -529,6 +686,7 @@
         life: def.range / def.bulletSpeed,
         splash: def.splash || 0,
         isRay: def.id === "raygun",
+        isTesla: !!def.isTesla,
       });
     }
 
@@ -622,6 +780,7 @@
     // Perk machines
     for (const pm of PERK_MACHINES) {
       if (player.perks[pm.id]) continue;
+      if (pm.id === "qrev" && player.quickRevivePurchases >= 3) continue;
       const cx = pm.x + pm.w / 2;
       const cy = pm.y + pm.h / 2;
       if (dist(player.x, player.y, cx, cy) < 82) {
@@ -689,6 +848,8 @@
       if (it.perk.id === "jugg") {
         player.maxHp = 250;
         player.hp = player.maxHp;
+      } else if (it.perk.id === "qrev") {
+        player.quickRevivePurchases += 1;
       }
       sfx.perk();
       addPopup(it.perk.name + "!", player.x, player.y - 32, it.perk.color);
@@ -744,7 +905,7 @@
     if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
     if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
     const len = Math.hypot(mx, my);
-    const speed = 265;
+    const speed = player.perks.stam ? 332 : 265;
     if (len > 0) {
       mx /= len;
       my /= len;
@@ -800,8 +961,10 @@
       if (boxState.timer <= 0) {
         boxState.phase = "ready";
         boxState.timer = 7.5;
-        // Slightly favor Ray Gun fun!
-        if (Math.random() < 0.22) boxState.shownWeapon = "raygun";
+        // Fun wonder weapon odds (~30%)
+        if (Math.random() < 0.3) {
+          boxState.shownWeapon = WONDER_POOL[Math.floor(Math.random() * WONDER_POOL.length)];
+        }
       }
     } else if (boxState.phase === "ready") {
       boxState.timer -= dt;
@@ -852,8 +1015,10 @@
       if (!remove) {
         for (let j = zombies.length - 1; j >= 0; j--) {
           const z = zombies[j];
-          if (dist(b.x, b.y, z.x, z.y) <= z.radius + (b.isRay ? 8 : 4)) {
-            if (b.splash > 0) {
+          if (dist(b.x, b.y, z.x, z.y) <= z.radius + (b.isRay || b.isTesla ? 9 : 4)) {
+            if (b.isTesla) {
+              triggerChainLightning(z, b.damage);
+            } else if (b.splash > 0) {
               // Ray Gun splash damage
               spawnSparks(b.x, b.y, "#4dff88", 14);
               for (let k = zombies.length - 1; k >= 0; k--) {
@@ -879,6 +1044,10 @@
       const z = zombies[i];
       if (z.hitFlash > 0) z.hitFlash -= dt;
       if (z.attackCd > 0) z.attackCd -= dt;
+      if (z.stunTimer > 0) {
+        z.stunTimer -= dt;
+        continue;
+      }
       z.walkPhase += dt * (z.speed / 15);
 
       const bar = barricades.find((b) => b.id === z.barricadeId);
@@ -939,9 +1108,36 @@
         screenShake = 10;
         sfx.hurt();
         if (player.hp <= 0) {
-          player.hp = 0;
-          endGame();
-          return;
+          if (player.perks.qrev) {
+            // Quick Revive auto-revive!
+            player.perks.qrev = false;
+            player.hp = player.maxHp;
+            player.hitInvuln = 2.4;
+            flashAlpha = 0.65;
+            screenShake = 14;
+            sfx.revive();
+            fxWaves.push({
+              x: player.x, y: player.y, angle: 0, halfAngle: Math.PI,
+              radius: 20, maxRadius: 230, color: "#4dc9ff",
+              life: 0.45, maxLife: 0.45, fullCircle: true,
+            });
+            for (let k = zombies.length - 1; k >= 0; k--) {
+              const zk = zombies[k];
+              const d = dist(player.x, player.y, zk.x, zk.y);
+              if (d < 220) {
+                const ang = Math.atan2(zk.y - player.y, zk.x - player.x);
+                zk.x += Math.cos(ang) * 150;
+                zk.y += Math.sin(ang) * 150;
+                zk.stunTimer = Math.max(zk.stunTimer, 1.8);
+                damageZombie(k, 250, ang, false);
+              }
+            }
+            addPopup("QUICK REVIVE!", player.x, player.y - 38, "#4dc9ff");
+          } else {
+            player.hp = 0;
+            endGame();
+            return;
+          }
         }
       }
     }
@@ -992,6 +1188,19 @@
       pop.y += pop.vy * dt;
       pop.life -= dt;
       if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    // Lightning Arcs & Shockwaves FX
+    for (let i = fxArcs.length - 1; i >= 0; i--) {
+      fxArcs[i].life -= dt;
+      if (fxArcs[i].life <= 0) fxArcs.splice(i, 1);
+    }
+    for (let i = fxWaves.length - 1; i >= 0; i--) {
+      const w = fxWaves[i];
+      w.life -= dt;
+      const prog = 1 - Math.max(0, w.life / w.maxLife);
+      w.radius = 20 + (w.maxRadius - 20) * prog;
+      if (w.life <= 0) fxWaves.splice(i, 1);
     }
 
     // Camera follows player smoothly
@@ -1146,9 +1355,9 @@
       ctx.lineWidth = 2.5;
       ctx.strokeRect(pm.x, pm.y, pm.w, pm.h);
       ctx.fillStyle = "#fff";
-      ctx.font = "900 9px sans-serif";
+      ctx.font = "900 11px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(pm.id.toUpperCase(), pm.x + pm.w / 2, pm.y + pm.h / 2 + 3);
+      ctx.fillText(pm.short || pm.id.toUpperCase(), pm.x + pm.w / 2, pm.y + pm.h / 2 + 4);
       ctx.restore();
     }
 
@@ -1234,9 +1443,18 @@
       ctx.fill();
 
       // Glowing yellow/red eyes
-      ctx.fillStyle = round >= 5 ? "#ff4e3b" : "#ffe65c";
+      ctx.fillStyle = z.stunTimer > 0 ? "#66e8ff" : round >= 5 ? "#ff4e3b" : "#ffe65c";
       ctx.fillRect(9, -4, 3, 2.5);
       ctx.fillRect(9, 1.5, 3, 2.5);
+
+      // Electric stun ring
+      if (z.stunTimer > 0) {
+        ctx.strokeStyle = "rgba(140, 215, 255, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, z.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
 
       // Subtle HP bar when damaged
@@ -1281,12 +1499,18 @@
 
     // Gun barrel
     const def = currentWeaponDef();
-    ctx.fillStyle = def.id === "raygun" ? "#d93636" : "#22262b";
-    ctx.fillRect(10, 4, def.pellets > 1 ? 22 : def.id === "ak47" || def.id === "mg42" ? 26 : 19, 6);
+    ctx.fillStyle = def.id === "raygun" ? "#d93636"
+      : def.id === "thundergun" ? "#8b9aa8"
+      : def.id === "wunderwaffe" ? "#3b8ea5"
+      : "#22262b";
+    ctx.fillRect(10, 4, def.pellets > 1 ? 22 : def.id === "thundergun" ? 28 : def.id === "wunderwaffe" || def.id === "ak47" || def.id === "mg42" ? 26 : 19, def.id === "thundergun" ? 8 : 6);
 
     // Muzzle flash
     if (player.muzzleFlash > 0) {
-      ctx.fillStyle = def.id === "raygun" ? "#5cff8d" : "#ffe78c";
+      ctx.fillStyle = def.id === "raygun" ? "#5cff8d"
+        : def.id === "wunderwaffe" ? "#5be7ff"
+        : def.id === "thundergun" ? "#ccefff"
+        : "#ffe78c";
       ctx.beginPath();
       ctx.arc(34, 7, rand(7, 11), 0, Math.PI * 2);
       ctx.fill();
@@ -1312,9 +1536,48 @@
   }
 
   function drawBulletsAndFX() {
+    // Shockwaves (Thundergun / Electric Cherry / Quick Revive)
+    for (const w of fxWaves) {
+      const alpha = Math.max(0, w.life / w.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.strokeStyle = w.color;
+      ctx.lineWidth = w.fullCircle ? 6 : 12 * alpha + 3;
+      ctx.beginPath();
+      if (w.fullCircle) {
+        ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+      } else {
+        ctx.arc(w.x, w.y, w.radius, w.angle - w.halfAngle, w.angle + w.halfAngle);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lightning Arcs (Wunderwaffe / Electric Cherry)
+    for (const arc of fxArcs) {
+      const alpha = Math.max(0, arc.life / arc.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = arc.color;
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = arc.width;
+      ctx.beginPath();
+      arc.points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = arc.width + 2.5;
+      ctx.globalAlpha = alpha * 0.45;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const b of bullets) {
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = b.isRay ? 5 : 2.5;
+      ctx.lineWidth = b.isRay || b.isTesla ? 5 : 2.5;
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
       ctx.lineTo(b.x - b.vx * 0.025, b.y - b.vy * 0.025);
@@ -1422,14 +1685,14 @@
       const px = 172 + idx * 34;
       const py = viewH - 90;
       ctx.fillStyle = p.color;
-      ctx.fillRect(px, py, 26, 26);
+      ctx.fillRect(px, py, 28, 26);
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(px, py, 26, 26);
+      ctx.strokeRect(px, py, 28, 26);
       ctx.fillStyle = "#111";
-      ctx.font = "900 11px sans-serif";
+      ctx.font = "900 10px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(p.id[0].toUpperCase(), px + 13, py + 17);
+      ctx.fillText(p.short || p.id[0].toUpperCase(), px + 14, py + 17);
     });
 
     // Bottom-right: Weapon & Ammo
@@ -1445,13 +1708,18 @@
     ctx.font = "900 32px monospace";
     ctx.fillText(`${inst.mag} / ${inst.reserve}`, viewW - 38, viewH - 36);
 
-    // Slot indicators
+    // Slot indicators (supports Mule Kick 3rd slot!)
     if (player.weapons.length > 1) {
-      ctx.textAlign = "left";
+      ctx.textAlign = "right";
       ctx.font = "bold 11px monospace";
-      const other = player.weapons[1 - player.slot];
-      ctx.fillStyle = "rgba(255,255,255,0.5)";
-      ctx.fillText(`[${2 - player.slot}] ${WEAPON_DEFS[other.id].name}`, viewW - 238, viewH - 106);
+      let offsetY = 108;
+      for (let s = player.weapons.length - 1; s >= 0; s--) {
+        if (s === player.slot) continue;
+        const w = player.weapons[s];
+        ctx.fillStyle = "rgba(255,255,255,0.58)";
+        ctx.fillText(`[${s + 1}] ${WEAPON_DEFS[w.id].name}`, viewW - 30, viewH - offsetY);
+        offsetY += 15;
+      }
     }
 
     // Center-bottom interact prompt
@@ -1556,6 +1824,7 @@
     if (e.code === "KeyE" && !e.repeat) handleInteractPress();
     if (e.code === "Digit1") switchWeapon(0);
     if (e.code === "Digit2") switchWeapon(1);
+    if (e.code === "Digit3") switchWeapon(2);
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -1579,9 +1848,11 @@
     if (e.button === 0) mouse.down = false;
   });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  canvas.addEventListener("wheel", () => {
+  canvas.addEventListener("wheel", (e) => {
     if (mode === "playing" && player.weapons.length > 1) {
-      switchWeapon(1 - player.slot);
+      const dir = e.deltaY >= 0 ? 1 : -1;
+      const next = (player.slot + dir + player.weapons.length) % player.weapons.length;
+      switchWeapon(next);
     }
   });
 
