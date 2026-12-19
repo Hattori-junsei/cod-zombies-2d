@@ -230,148 +230,212 @@
   const BOX_POOL = ["thompson", "m870", "ak47", "deagle", "mg42", "raygun", "thundergun", "wunderwaffe"];
   const WONDER_POOL = ["raygun", "thundergun", "wunderwaffe"];
 
+  const AAT_DEFS = {
+    deadwire: { id: "deadwire", name: "DEAD WIRE", color: "#5be7ff", cd: 6.0 },
+    blast: { id: "blast", name: "BLAST FURNACE", color: "#ff723b", cd: 7.5 },
+    cryo: { id: "cryo", name: "CRYO FREEZE", color: "#9bf2ff", cd: 5.0 },
+    thunder: { id: "thunder", name: "THUNDER WALL", color: "#d4f4ff", cd: 6.5 },
+  };
+  const AAT_LIST = Object.keys(AAT_DEFS);
+
+  function rollAAT(exclude = null) {
+    const pool = exclude ? AAT_LIST.filter((k) => k !== exclude) : AAT_LIST;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function getWeaponStats(inst) {
     const base = WEAPON_DEFS[inst.id];
-    if (!inst.pap) return { ...base, pap: false };
+    if (!inst.pap) return { ...base, pap: false, aat: null };
     return {
       ...base,
       pap: true,
+      aat: inst.aat || null,
       name: PAP_NAMES[inst.id] || `${base.name} Mk.II`,
       damage: Math.round(base.damage * 2.2),
       magSize: Math.max(base.magSize + 1, Math.round(base.magSize * 1.6)),
       maxReserve: Math.round(base.maxReserve * 1.5),
       reloadTime: base.reloadTime * 0.85,
-      color: "#ff66ef",
+      color: inst.aat ? AAT_DEFS[inst.aat].color : "#ff66ef",
       splash: base.splash ? Math.round(base.splash * 1.25) : 0,
       range: Math.round(base.range * 1.15),
     };
   }
 
-  function createWeaponInstance(id, pap = false) {
-    const inst = { id, mag: 0, reserve: 0, pap };
+  function createWeaponInstance(id, pap = false, aat = null) {
+    const inst = { id, mag: 0, reserve: 0, pap, aat };
     const stats = getWeaponStats(inst);
     inst.mag = stats.magSize;
     inst.reserve = stats.maxReserve;
     return inst;
   }
 
-  // ---------- Map Definitions (Bunker & Theater) ----------
+  // ---------- 4-Zone Looping Map Architecture ----------
+  const WORLD = { w: 2200, h: 1480 };
+  const ROOMS = {
+    A: { id: "A", x: 160, y: 160, w: 920, h: 560 },   // NW (Starting Room)
+    B: { id: "B", x: 1120, y: 160, w: 920, h: 560 },  // NE
+    C: { id: "C", x: 160, y: 760, w: 920, h: 560 },   // SW
+    D: { id: "D", x: 1120, y: 760, w: 920, h: 560 },  // SE
+  };
+  const PLAYABLE_BOUNDS = { minX: 160, maxX: 2040, minY: 160, maxY: 1320 };
+
   let selectedMapId = "bunker";
-  let WORLD = { w: 1800, h: 1080 };
-  let ROOM_WEST = { x: 160, y: 160, w: 760, h: 760 };
-  let ROOM_EAST = { x: 960, y: 160, w: 680, h: 760 };
-  let DOOR = { x: 920, y: 460, w: 40, h: 160, cost: 1000, cx: 940, cy: 540 };
+  let DOORS = [];
   let STATIC_WALLS = [];
   let WALL_BUYS = [];
   let PERK_MACHINES = [];
-  let MYSTERY_BOX = { x: 1510, y: 825, w: 100, h: 52, cost: 950 };
-  let WORKBENCH = { x: 765, y: 500, w: 64, h: 100 };
-  let PAP_MACHINE = { x: 1530, y: 510, w: 74, h: 66, cost: 5000 };
+  let MYSTERY_BOX = { x: 1860, y: 1180, w: 100, h: 52, cost: 950 };
+  let WORKBENCH = { x: 965, y: 200, w: 80, h: 62 };
+  let PAP_MACHINE = { x: 1920, y: 980, w: 78, h: 72, cost: 5000, repackCost: 2500 };
   let currentMapDef = null;
+
+  function makeSharedOuterWalls() {
+    // Leaves clean 120px barricade gaps around the 4-room perimeter
+    return [
+      // North wall (gaps at 540..660, 1520..1640)
+      { x: 120, y: 120, w: 420, h: 40 },
+      { x: 660, y: 120, w: 860, h: 40 },
+      { x: 1640, y: 120, w: 440, h: 40 },
+      // South wall (gaps at 540..660, 1520..1640)
+      { x: 120, y: 1320, w: 420, h: 40 },
+      { x: 660, y: 1320, w: 860, h: 40 },
+      { x: 1640, y: 1320, w: 440, h: 40 },
+      // West wall (gaps at 380..500, 980..1100)
+      { x: 120, y: 160, w: 40, h: 220 },
+      { x: 120, y: 500, w: 40, h: 480 },
+      { x: 120, y: 1100, w: 40, h: 220 },
+      // East wall (gaps at 380..500, 980..1100)
+      { x: 2040, y: 160, w: 40, h: 220 },
+      { x: 2040, y: 500, w: 40, h: 480 },
+      { x: 2040, y: 1100, w: 40, h: 220 },
+    ];
+  }
+
+  function makeSharedInteriorDividers() {
+    // 4-room cross walls leaving wide 180px doorways for all 4 doors
+    return [
+      // Vertical divider A|B (door north: y 350..530)
+      { x: 1080, y: 160, w: 40, h: 190 },
+      { x: 1080, y: 530, w: 40, h: 230 },
+      // Vertical divider C|D (door south: y 950..1130)
+      { x: 1080, y: 760, w: 40, h: 190 },
+      { x: 1080, y: 1130, w: 40, h: 190 },
+      // Horizontal divider A|C (door west: x 530..710)
+      { x: 160, y: 720, w: 370, h: 40 },
+      { x: 710, y: 720, w: 370, h: 40 },
+      // Horizontal divider B|D (door east: x 1490..1670)
+      { x: 1120, y: 720, w: 370, h: 40 },
+      { x: 1670, y: 720, w: 370, h: 40 },
+    ];
+  }
+
+  function makeSharedBarricades() {
+    return [
+      // Room A (start)
+      { id: "a1", room: "A", x: 540, y: 120, w: 120, h: 40, horiz: true, spawnX: 600, spawnY: 60, winX: 600, winY: 118, inX: 600, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "a2", room: "A", x: 120, y: 380, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 440, winX: 118, winY: 440, inX: 205, inY: 440, boards: 5, maxBoards: 5, tearTimer: 0 },
+      // Room B (NE)
+      { id: "b1", room: "B", x: 1520, y: 120, w: 120, h: 40, horiz: true, spawnX: 1580, spawnY: 60, winX: 1580, winY: 118, inX: 1580, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "b2", room: "B", x: 2040, y: 380, w: 40, h: 120, horiz: false, spawnX: 2140, spawnY: 440, winX: 2082, winY: 440, inX: 1995, inY: 440, boards: 5, maxBoards: 5, tearTimer: 0 },
+      // Room C (SW)
+      { id: "c1", room: "C", x: 540, y: 1320, w: 120, h: 40, horiz: true, spawnX: 600, spawnY: 1420, winX: 600, winY: 1362, inX: 600, inY: 1275, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "c2", room: "C", x: 120, y: 980, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 1040, winX: 118, winY: 1040, inX: 205, inY: 1040, boards: 5, maxBoards: 5, tearTimer: 0 },
+      // Room D (SE)
+      { id: "d1", room: "D", x: 1520, y: 1320, w: 120, h: 40, horiz: true, spawnX: 1580, spawnY: 1420, winX: 1580, winY: 1362, inX: 1580, inY: 1275, boards: 5, maxBoards: 5, tearTimer: 0 },
+      { id: "d2", room: "D", x: 2040, y: 980, w: 40, h: 120, horiz: false, spawnX: 2140, spawnY: 1040, winX: 2082, winY: 1040, inX: 1995, inY: 1040, boards: 5, maxBoards: 5, tearTimer: 0 },
+    ];
+  }
+
+  function makeSharedDoors(costs) {
+    return [
+      { id: "north", from: "A", to: "B", x: 1080, y: 350, w: 40, h: 180, cx: 1100, cy: 440, cost: costs.north, open: false },
+      { id: "west", from: "A", to: "C", x: 530, y: 720, w: 180, h: 40, cx: 620, cy: 740, cost: costs.west, open: false },
+      { id: "east", from: "B", to: "D", x: 1490, y: 720, w: 180, h: 40, cx: 1580, cy: 740, cost: costs.east, open: false },
+      { id: "south", from: "C", to: "D", x: 1080, y: 950, w: 40, h: 180, cx: 1100, cy: 1040, cost: costs.south, open: false },
+    ];
+  }
 
   const MAP_DEFS = {
     bunker: {
       id: "bunker",
-      westLabel: "BUNKER",
-      eastLabel: "SECTOR B",
-      westFloor: "#2b2520",
-      eastFloor: "#2a2e33",
-      eastLockedFloor: "#1c1f24",
-      playerSpawn: { x: 360, y: 540 },
-      door: { x: 920, y: 460, w: 40, h: 160, cost: 1000, cx: 940, cy: 540 },
-      staticWalls: [
-        { x: 920, y: 160, w: 40, h: 300 },
-        { x: 920, y: 620, w: 40, h: 300 },
-        { x: 460, y: 480, w: 70, h: 120 },
-        { x: 1240, y: 480, w: 70, h: 120 },
-      ],
-      barricades: () => [
-        { id: "w1", room: "west", x: 420, y: 120, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 60, winX: 480, winY: 118, inX: 480, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "w2", room: "west", x: 420, y: 920, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 1020, winX: 480, winY: 962, inX: 480, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "w3", room: "west", x: 120, y: 280, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 340, winX: 118, winY: 340, inX: 205, inY: 340, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "w4", room: "west", x: 120, y: 680, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 740, winX: 118, winY: 740, inX: 205, inY: 740, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "e1", room: "east", x: 1240, y: 120, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 60, winX: 1300, winY: 118, inX: 1300, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "e2", room: "east", x: 1240, y: 920, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 1020, winX: 1300, winY: 962, inX: 1300, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "e3", room: "east", x: 1640, y: 480, w: 40, h: 120, horiz: false, spawnX: 1740, spawnY: 540, winX: 1682, winY: 540, inX: 1595, inY: 540, boards: 5, maxBoards: 5, tearTimer: 0 },
+      labels: { A: "BUNKER", B: "ARMORY", C: "GENERATORS", D: "LAB CORE" },
+      floors: { A: "#2b2520", B: "#2b2e33", C: "#272b28", D: "#262830" },
+      lockedFloor: "#17191d",
+      playerSpawn: { x: 420, y: 440 },
+      doorCosts: { north: 750, west: 750, east: 1250, south: 1250 },
+      coverWalls: [
+        { x: 540, y: 400, w: 72, h: 90 },
+        { x: 1510, y: 400, w: 80, h: 80 },
+        { x: 560, y: 1000, w: 96, h: 64 },
+        { x: 1480, y: 990, w: 90, h: 90 },
       ],
       wallBuys: [
-        { weaponId: "mp5k", x: 740, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
-        { weaponId: "m870", x: 740, y: 918, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
-        { weaponId: "ak47", x: 1085, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "mp5k", x: 860, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 340, y: 718, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1320, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "thompson", x: 340, y: 1318, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
       ],
       perks: [
-        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 195, y: 868, w: 62, h: 42 },
-        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 172, w: 62, h: 42 },
-        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 172, y: 509, w: 42, h: 62 },
-        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1065, y: 868, w: 62, h: 42 },
-        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1588, y: 270, w: 42, h: 62 },
-        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1445, y: 172, w: 62, h: 42 },
-        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1320, y: 868, w: 62, h: 42 },
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 205, y: 180, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 180, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 200, y: 800, w: 62, h: 42 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1200, y: 650, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 880, y: 1245, w: 62, h: 42 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1200, y: 780, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1940, y: 785, w: 62, h: 42 },
       ],
-      mysteryBox: { x: 1510, y: 825, w: 100, h: 52, cost: 950 },
-      workbench: { x: 826, y: 235, w: 66, h: 86 },
-      pap: { x: 1528, y: 505, w: 78, h: 72, cost: 5000 },
+      mysteryBox: { x: 1820, y: 1210, w: 100, h: 52, cost: 950 },
+      workbench: { x: 930, y: 600, w: 80, h: 64 },
+      pap: { x: 1890, y: 1000, w: 78, h: 72, cost: 5000, repackCost: 2500 },
       parts: () => [
-        { id: "s1", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 640, y: 310, picked: false },
-        { id: "s2", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1130, y: 740, picked: false },
-        { id: "p1", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 320, y: 740, picked: false },
-        { id: "p2", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1480, y: 360, picked: false },
-        { id: "c1", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 840, y: 760, picked: false },
-        { id: "c2", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1460, y: 710, picked: false },
+        { id: "s1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 340, y: 580, picked: false },
+        { id: "s2", room: "C", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 760, y: 1120, picked: false },
+        { id: "p1", room: "B", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 1760, y: 310, picked: false },
+        { id: "p2", room: "D", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1320, y: 1140, picked: false },
+        { id: "c1", room: "A", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 890, y: 290, picked: false },
+        { id: "c2", room: "D", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1740, y: 890, picked: false },
       ],
     },
     theater: {
       id: "theater",
-      westLabel: "LOBBY",
-      eastLabel: "MAIN STAGE",
-      westFloor: "#362023",
-      eastFloor: "#352c22",
-      eastLockedFloor: "#1f1918",
+      labels: { A: "LOBBY", B: "DRESSING HALL", C: "WEST BALCONY", D: "MAIN STAGE" },
+      floors: { A: "#3a1e24", B: "#31242b", C: "#2d2328", D: "#382e22" },
+      lockedFloor: "#1b1416",
       hasCarpet: true,
-      playerSpawn: { x: 390, y: 540 },
-      door: { x: 920, y: 450, w: 40, h: 180, cost: 1250, cx: 940, cy: 540 },
-      staticWalls: [
-        { x: 920, y: 160, w: 40, h: 290 },
-        { x: 920, y: 630, w: 40, h: 290 },
-        // Lobby desk & stage columns (great for looping/training!)
-        { x: 470, y: 270, w: 96, h: 48 },
-        { x: 1150, y: 320, w: 58, h: 58 },
-        { x: 1150, y: 700, w: 58, h: 58 },
-        { x: 1430, y: 500, w: 58, h: 80 },
-      ],
-      barricades: () => [
-        { id: "tw1", room: "west", x: 420, y: 120, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 60, winX: 480, winY: 118, inX: 480, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "tw2", room: "west", x: 420, y: 920, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 1020, winX: 480, winY: 962, inX: 480, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "tw3", room: "west", x: 120, y: 280, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 340, winX: 118, winY: 340, inX: 205, inY: 340, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "tw4", room: "west", x: 120, y: 680, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 740, winX: 118, winY: 740, inX: 205, inY: 740, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "te1", room: "east", x: 1240, y: 120, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 60, winX: 1300, winY: 118, inX: 1300, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "te2", room: "east", x: 1240, y: 920, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 1020, winX: 1300, winY: 962, inX: 1300, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
-        { id: "te3", room: "east", x: 1640, y: 480, w: 40, h: 120, horiz: false, spawnX: 1740, spawnY: 540, winX: 1682, winY: 540, inX: 1595, inY: 540, boards: 5, maxBoards: 5, tearTimer: 0 },
+      playerSpawn: { x: 420, y: 440 },
+      doorCosts: { north: 750, west: 1000, east: 1250, south: 1250 },
+      coverWalls: [
+        { x: 520, y: 380, w: 100, h: 52 },
+        { x: 1470, y: 360, w: 62, h: 62 },
+        { x: 520, y: 1000, w: 64, h: 64 },
+        { x: 1410, y: 980, w: 62, h: 62 },
+        { x: 1690, y: 980, w: 62, h: 62 },
       ],
       wallBuys: [
-        { weaponId: "mp5k", x: 700, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
-        { weaponId: "m870", x: 700, y: 918, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
-        { weaponId: "ak47", x: 1110, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "mp5k", x: 860, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 340, y: 718, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1320, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "thompson", x: 340, y: 1318, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
       ],
       perks: [
-        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 195, y: 868, w: 62, h: 42 },
-        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 172, w: 62, h: 42 },
-        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 172, y: 509, w: 42, h: 62 },
-        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1045, y: 868, w: 62, h: 42 },
-        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1588, y: 230, w: 42, h: 62 },
-        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1445, y: 172, w: 62, h: 42 },
-        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1320, y: 868, w: 62, h: 42 },
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 205, y: 180, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 180, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 200, y: 800, w: 62, h: 42 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1200, y: 785, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 880, y: 1245, w: 62, h: 42 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1200, y: 650, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1940, y: 785, w: 62, h: 42 },
       ],
-      mysteryBox: { x: 1510, y: 825, w: 100, h: 52, cost: 950 },
-      workbench: { x: 1010, y: 245, w: 66, h: 86 },
-      pap: { x: 820, y: 765, w: 78, h: 72, cost: 5000 },
+      mysteryBox: { x: 1820, y: 1210, w: 100, h: 52, cost: 950 },
+      workbench: { x: 920, y: 600, w: 80, h: 64 },
+      pap: { x: 1545, y: 1125, w: 78, h: 72, cost: 5000, repackCost: 2500 },
       parts: () => [
-        { id: "ts1", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 640, y: 360, picked: false },
-        { id: "ts2", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1340, y: 690, picked: false },
-        { id: "tp1", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 300, y: 720, picked: false },
-        { id: "tp2", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1530, y: 350, picked: false },
-        { id: "tc1", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 760, y: 390, picked: false },
-        { id: "tc2", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1290, y: 340, picked: false },
+        { id: "ts1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 320, y: 580, picked: false },
+        { id: "ts2", room: "B", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1760, y: 310, picked: false },
+        { id: "tp1", room: "C", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 330, y: 1170, picked: false },
+        { id: "tp2", room: "D", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1840, y: 920, picked: false },
+        { id: "tc1", room: "B", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 1320, y: 310, picked: false },
+        { id: "tc2", room: "C", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 850, y: 900, picked: false },
       ],
     },
   };
@@ -379,13 +443,55 @@
   function applyMap(mapId) {
     currentMapDef = MAP_DEFS[mapId] || MAP_DEFS.bunker;
     selectedMapId = currentMapDef.id;
-    DOOR = { ...currentMapDef.door };
-    STATIC_WALLS = currentMapDef.staticWalls.map((w) => ({ ...w }));
+    DOORS = makeSharedDoors(currentMapDef.doorCosts);
+    STATIC_WALLS = [...makeSharedInteriorDividers(), ...currentMapDef.coverWalls.map((w) => ({ ...w }))];
     WALL_BUYS = currentMapDef.wallBuys.map((w) => ({ ...w }));
     PERK_MACHINES = currentMapDef.perks.map((p) => ({ ...p }));
     MYSTERY_BOX = { ...currentMapDef.mysteryBox };
     WORKBENCH = { ...currentMapDef.workbench };
     PAP_MACHINE = { ...currentMapDef.pap };
+  }
+
+  function roomOf(x, y) {
+    const east = x >= 1100;
+    const south = y >= 740;
+    if (!east && !south) return "A";
+    if (east && !south) return "B";
+    if (!east && south) return "C";
+    return "D";
+  }
+
+  function computeUnlockedRooms() {
+    const unlocked = new Set(["A"]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const d of DOORS) {
+        if (!d.open) continue;
+        if (unlocked.has(d.from) && !unlocked.has(d.to)) { unlocked.add(d.to); changed = true; }
+        if (unlocked.has(d.to) && !unlocked.has(d.from)) { unlocked.add(d.from); changed = true; }
+      }
+    }
+    return unlocked;
+  }
+
+  function getFirstDoorToward(fromRoom, toRoom) {
+    if (fromRoom === toRoom) return null;
+    const queue = [[fromRoom, null]];
+    const seen = new Set([fromRoom]);
+    while (queue.length > 0) {
+      const [cur, firstDoor] = queue.shift();
+      for (const d of DOORS) {
+        if (!d.open) continue;
+        const next = d.from === cur ? d.to : d.to === cur ? d.from : null;
+        if (!next || seen.has(next)) continue;
+        const chosen = firstDoor || d;
+        if (next === toRoom) return chosen;
+        seen.add(next);
+        queue.push([next, chosen]);
+      }
+    }
+    return null;
   }
 
   // ---------- Game State ----------
@@ -414,7 +520,8 @@
   let shieldCrafted;
   let cryoCrafted;
   let papUnlocked;
-  let doorOpen;
+  let unlockedRooms;
+  let aatCooldown;
   let round;
   let roundState; // "active" | "intermission"
   let roundTimer;
@@ -461,13 +568,14 @@
     powerups = [];
     fxArcs = [];
     fxWaves = [];
-    barricades = currentMapDef.barricades();
+    barricades = makeSharedBarricades();
     mapParts = currentMapDef.parts();
     partsCollected = { shield: 0, pap: 0, cryo: 0 };
     shieldCrafted = false;
     cryoCrafted = false;
     papUnlocked = false;
-    doorOpen = false;
+    unlockedRooms = computeUnlockedRooms();
+    aatCooldown = 0;
     round = 1;
     roundState = "active";
     roundTimer = 0;
@@ -579,7 +687,7 @@
   }
 
   function spawnZombie() {
-    const available = barricades.filter((b) => doorOpen || b.room === "west");
+    const available = barricades.filter((b) => unlockedRooms.has(b.room));
     const b = available[Math.floor(Math.random() * available.length)];
     const hp = Math.round(55 + (round - 1) * 42 + (round > 6 ? (round - 6) * 28 : 0));
     const baseSpeed = clamp(66 + round * 8 + rand(-8, 16), 60, 178);
@@ -597,6 +705,7 @@
       hitFlash: 0,
       stunTimer: 0,
       freezeTimer: 0,
+      burnTimer: 0,
       walkPhase: rand(0, Math.PI * 2),
       tint: Math.random() < 0.35 ? "#5a7254" : "#6c7a5f",
     });
@@ -842,6 +951,7 @@
         isTesla: !!def.isTesla,
         isCryo: !!def.isCryo,
         isPap: !!def.pap,
+        aat: def.aat || null,
       });
     }
 
@@ -898,11 +1008,70 @@
     }
   }
 
+  function triggerAAT(aatId, hitZombie, x, y) {
+    const def = AAT_DEFS[aatId];
+    if (!def || aatCooldown > 0) return;
+    aatCooldown = def.cd;
+    addPopup(`${def.name}!`, x, y - 34, def.color);
+
+    if (aatId === "deadwire") {
+      triggerChainLightning(hitZombie, 650);
+    } else if (aatId === "blast") {
+      sfx.nuke();
+      screenShake = Math.max(screenShake, 7);
+      spawnSparks(x, y, "#ff8138", 22);
+      fxWaves.push({
+        x, y, angle: 0, halfAngle: Math.PI,
+        radius: 16, maxRadius: 138, color: "#ff723b",
+        life: 0.32, maxLife: 0.32, fullCircle: true,
+      });
+      for (let k = zombies.length - 1; k >= 0; k--) {
+        const zk = zombies[k];
+        if (dist(x, y, zk.x, zk.y) <= 138) {
+          zk.burnTimer = Math.max(zk.burnTimer || 0, 4.2);
+          damageZombie(k, 260, Math.atan2(zk.y - y, zk.x - x), false);
+        }
+      }
+    } else if (aatId === "cryo") {
+      sfx.cryo();
+      spawnSparks(x, y, "#9bf2ff", 16);
+      fxWaves.push({
+        x, y, angle: 0, halfAngle: Math.PI,
+        radius: 14, maxRadius: 120, color: "#8ff5ff",
+        life: 0.3, maxLife: 0.3, fullCircle: true,
+      });
+      for (const zk of zombies) {
+        if (dist(x, y, zk.x, zk.y) <= 120) {
+          zk.freezeTimer = Math.max(zk.freezeTimer || 0, 3.0);
+        }
+      }
+    } else if (aatId === "thunder") {
+      sfx.thundergun();
+      screenShake = Math.max(screenShake, 9);
+      fxWaves.push({
+        x, y, angle: 0, halfAngle: Math.PI,
+        radius: 16, maxRadius: 145, color: "#d4f4ff",
+        life: 0.3, maxLife: 0.3, fullCircle: true,
+      });
+      for (let k = zombies.length - 1; k >= 0; k--) {
+        const zk = zombies[k];
+        const d = dist(x, y, zk.x, zk.y);
+        if (d <= 145) {
+          const ang = Math.atan2(zk.y - y, zk.x - x);
+          zk.x += Math.cos(ang) * 120;
+          zk.y += Math.sin(ang) * 120;
+          zk.stunTimer = Math.max(zk.stunTimer, 0.8);
+          damageZombie(k, 450, ang, false);
+        }
+      }
+    }
+  }
+
   function getNearbyInteraction() {
     // Ground Parts (auto-prompted, press E to pick up)
     for (const part of mapParts) {
       if (part.picked) continue;
-      if (!doorOpen && part.x > 940) continue;
+      if (!unlockedRooms.has(part.room)) continue;
       if (dist(player.x, player.y, part.x, part.y) < 72) {
         return {
           type: "part", part, cost: 0,
@@ -924,16 +1093,24 @@
         };
       }
       const inst = currentWeaponInst();
+      const baseDef = WEAPON_DEFS[inst.id];
       if (inst.pap) {
+        if (baseDef.wonder) {
+          return {
+            type: "info", cost: 0,
+            label: `${getWeaponStats(inst).name} は強化済み`,
+            canAfford: true,
+          };
+        }
         return {
-          type: "info", cost: 0,
-          label: `${getWeaponStats(inst).name} は強化済み`,
-          canAfford: true,
+          type: "repack", cost: PAP_MACHINE.repackCost,
+          label: `[E] 再PaP (弾薬MOD引き直し): ${PAP_MACHINE.repackCost}`,
+          canAfford: player.points >= PAP_MACHINE.repackCost,
         };
       }
       return {
         type: "pap", cost: PAP_MACHINE.cost,
-        label: `[E] Pack-a-Punch: ${WEAPON_DEFS[inst.id].name} (${PAP_MACHINE.cost})`,
+        label: `[E] Pack-a-Punch: ${baseDef.name} (${PAP_MACHINE.cost})`,
         canAfford: player.points >= PAP_MACHINE.cost,
       };
     }
@@ -972,14 +1149,14 @@
       }
     }
 
-    // Door
-    if (!doorOpen) {
-      const d = dist(player.x, player.y, DOOR.cx, DOOR.cy);
-      if (d < 92) {
+    // Doors (all 4 loop doors)
+    for (const d of DOORS) {
+      if (d.open) continue;
+      if (dist(player.x, player.y, d.cx, d.cy) < 105) {
         return {
-          type: "door", cost: DOOR.cost,
-          label: `[E] ドアを開ける (${DOOR.cost})`,
-          canAfford: player.points >= DOOR.cost,
+          type: "door", door: d, cost: d.cost,
+          label: `[E] ドアを開ける (${d.cost})`,
+          canAfford: player.points >= d.cost,
         };
       }
     }
@@ -1037,7 +1214,7 @@
     // Barricades (hold E to repair)
     for (const b of barricades) {
       if (b.boards >= b.maxBoards) continue;
-      if (!doorOpen && b.room === "east") continue;
+      if (!unlockedRooms.has(b.room)) continue;
       if (dist(player.x, player.y, b.inX, b.inY) < 78) {
         return {
           type: "repair", barricade: b, cost: 0,
@@ -1073,8 +1250,12 @@
       }
     } else if (it.type === "pap") {
       const inst = currentWeaponInst();
+      const baseDef = WEAPON_DEFS[inst.id];
       player.points -= it.cost;
       inst.pap = true;
+      if (!baseDef.wonder) {
+        inst.aat = rollAAT(null);
+      }
       const stats = getWeaponStats(inst);
       inst.mag = stats.magSize;
       inst.reserve = stats.maxReserve;
@@ -1082,7 +1263,20 @@
       sfx.pap();
       flashAlpha = 0.35;
       screenShake = 8;
-      addPopup(`UPGRADED: ${stats.name}!`, player.x, player.y - 40, "#ff66ef");
+      const aatMsg = inst.aat ? ` [${AAT_DEFS[inst.aat].name}]` : "";
+      addPopup(`${stats.name}${aatMsg}!`, player.x, player.y - 40, stats.color);
+    } else if (it.type === "repack") {
+      const inst = currentWeaponInst();
+      player.points -= it.cost;
+      inst.aat = rollAAT(inst.aat);
+      const stats = getWeaponStats(inst);
+      inst.mag = stats.magSize;
+      inst.reserve = stats.maxReserve;
+      player.reloading = false;
+      sfx.pap();
+      flashAlpha = 0.25;
+      screenShake = 6;
+      addPopup(`MOD: ${AAT_DEFS[inst.aat].name}!`, player.x, player.y - 40, AAT_DEFS[inst.aat].color);
     } else if (it.type === "craftShield") {
       shieldCrafted = true;
       player.shieldHp = player.maxShieldHp;
@@ -1100,10 +1294,11 @@
       addPopup("CRYO CANNON 作成!", player.x, player.y - 36, "#8ff5ff");
     } else if (it.type === "door") {
       player.points -= it.cost;
-      doorOpen = true;
+      it.door.open = true;
+      unlockedRooms = computeUnlockedRooms();
       sfx.door();
       screenShake = 6;
-      addPopup("AREA UNLOCKED!", DOOR.cx, DOOR.cy - 20, "#ffd86b");
+      addPopup("AREA UNLOCKED!", it.door.cx, it.door.cy - 20, "#ffd86b");
     } else if (it.type === "wallbuy") {
       player.points -= it.cost;
       sfx.buy();
@@ -1148,6 +1343,7 @@
     if (player.muzzleFlash > 0) player.muzzleFlash -= dt;
     if (player.hitInvuln > 0) player.hitInvuln -= dt;
     if (repairCooldown > 0) repairCooldown -= dt;
+    if (aatCooldown > 0) aatCooldown = Math.max(0, aatCooldown - dt);
 
     if (buffs.instakill > 0) buffs.instakill = Math.max(0, buffs.instakill - dt);
     if (buffs.doublePoints > 0) buffs.doublePoints = Math.max(0, buffs.doublePoints - dt);
@@ -1181,14 +1377,13 @@
       player.walkPhase += dt * 11;
     }
 
-    // Clamp player inside rooms
+    // Clamp player inside 4-room perimeter
     const r = player.radius;
-    const maxX = doorOpen ? ROOM_EAST.x + ROOM_EAST.w - r : ROOM_WEST.x + ROOM_WEST.w - r;
-    player.x = clamp(player.x, ROOM_WEST.x + r, maxX);
-    player.y = clamp(player.y, ROOM_WEST.y + r, ROOM_WEST.y + ROOM_WEST.h - r);
+    player.x = clamp(player.x, PLAYABLE_BOUNDS.minX + r, PLAYABLE_BOUNDS.maxX - r);
+    player.y = clamp(player.y, PLAYABLE_BOUNDS.minY + r, PLAYABLE_BOUNDS.maxY - r);
 
     for (const w of STATIC_WALLS) circleRectResolve(player, w);
-    if (!doorOpen) circleRectResolve(player, DOOR);
+    for (const d of DOORS) if (!d.open) circleRectResolve(player, d);
     for (const pm of PERK_MACHINES) circleRectResolve(player, pm);
     circleRectResolve(player, MYSTERY_BOX);
     circleRectResolve(player, WORKBENCH);
@@ -1267,8 +1462,8 @@
       b.life -= dt;
 
       let remove = b.life <= 0 ||
-        b.x < ROOM_WEST.x - 120 || b.x > ROOM_EAST.x + ROOM_EAST.w + 120 ||
-        b.y < ROOM_WEST.y - 120 || b.y > ROOM_WEST.y + ROOM_WEST.h + 120;
+        b.x < PLAYABLE_BOUNDS.minX - 120 || b.x > PLAYABLE_BOUNDS.maxX + 120 ||
+        b.y < PLAYABLE_BOUNDS.minY - 120 || b.y > PLAYABLE_BOUNDS.maxY + 120;
 
       // Hit walls
       if (!remove) {
@@ -1276,8 +1471,10 @@
           if (pointInRect(b.x, b.y, w)) { remove = true; spawnSparks(b.x, b.y, b.color, 4); break; }
         }
       }
-      if (!remove && !doorOpen && pointInRect(b.x, b.y, DOOR)) {
-        remove = true; spawnSparks(b.x, b.y, b.color, 4);
+      if (!remove) {
+        for (const d of DOORS) {
+          if (!d.open && pointInRect(b.x, b.y, d)) { remove = true; spawnSparks(b.x, b.y, b.color, 4); break; }
+        }
       }
 
       // Hit zombies
@@ -1313,6 +1510,9 @@
               }
             } else {
               damageZombie(j, b.damage, Math.atan2(b.vy, b.vx), false);
+              if (b.aat && aatCooldown <= 0 && zombies[j]) {
+                triggerAAT(b.aat, zombies[j], b.x, b.y);
+              }
             }
             remove = true;
             break;
@@ -1328,6 +1528,26 @@
       const z = zombies[i];
       if (z.hitFlash > 0) z.hitFlash -= dt;
       if (z.attackCd > 0) z.attackCd -= dt;
+      if (z.burnTimer > 0) {
+        z.burnTimer -= dt;
+        z.hp -= 55 * dt;
+        if (Math.random() < 0.28) {
+          particles.push({
+            x: z.x + rand(-10, 10), y: z.y + rand(-10, 10),
+            vx: rand(-20, 20), vy: rand(-55, -25),
+            life: 0.22, maxLife: 0.22, size: rand(2.5, 4.5),
+            color: Math.random() < 0.5 ? "#ff9933" : "#ff4d24",
+          });
+        }
+        if (z.hp <= 0) {
+          addPoints(60, z.x, z.y - 12, true);
+          totalKills += 1;
+          maybeDropPowerup(z.x, z.y);
+          zombies.splice(i, 1);
+          i -= 1;
+          continue;
+        }
+      }
       if (z.stunTimer > 0) {
         z.stunTimer -= dt;
         continue;
@@ -1361,12 +1581,15 @@
         tx = bar.inX; ty = bar.inY;
         if (dist(z.x, z.y, tx, ty) < 18) z.state = "chase";
       } else {
-        // Navigate through doorway if in different room
-        const zEast = z.x > 940;
-        const pEast = player.x > 940;
-        if (doorOpen && zEast !== pEast) {
-          tx = DOOR.cx;
-          ty = DOOR.cy;
+        // Navigate through unlocked doors (BFS shortest path over 4-room loop)
+        const zRoom = roomOf(z.x, z.y);
+        const pRoom = roomOf(player.x, player.y);
+        if (zRoom !== pRoom) {
+          const door = getFirstDoorToward(zRoom, pRoom);
+          if (door) {
+            tx = door.cx;
+            ty = door.cy;
+          }
         }
       }
 
@@ -1377,11 +1600,9 @@
 
       if (z.state === "chase") {
         for (const w of STATIC_WALLS) circleRectResolve(z, w);
-        if (!doorOpen) circleRectResolve(z, DOOR);
-        const minX = ROOM_WEST.x + z.radius;
-        const maxX = doorOpen ? ROOM_EAST.x + ROOM_EAST.w - z.radius : ROOM_WEST.x + ROOM_WEST.w - z.radius;
-        z.x = clamp(z.x, minX, maxX);
-        z.y = clamp(z.y, ROOM_WEST.y + z.radius, ROOM_WEST.y + ROOM_WEST.h - z.radius);
+        for (const d of DOORS) if (!d.open) circleRectResolve(z, d);
+        z.x = clamp(z.x, PLAYABLE_BOUNDS.minX + z.radius, PLAYABLE_BOUNDS.maxX - z.radius);
+        z.y = clamp(z.y, PLAYABLE_BOUNDS.minY + z.radius, PLAYABLE_BOUNDS.maxY - z.radius);
       }
 
       // Attack player (Riot Shield absorbs damage first!)
@@ -1515,62 +1736,55 @@
   // ---------- Rendering ----------
   function drawFloor() {
     // Exterior dark ground
-    ctx.fillStyle = "#101318";
+    ctx.fillStyle = "#0e1116";
     ctx.fillRect(0, 0, WORLD.w, WORLD.h);
 
-    // West room floor
-    ctx.fillStyle = currentMapDef.westFloor;
-    ctx.fillRect(ROOM_WEST.x, ROOM_WEST.y, ROOM_WEST.w, ROOM_WEST.h);
-    if (currentMapDef.hasCarpet) {
-      // Theater grand carpet runner
-      ctx.fillStyle = "#5c1f24";
-      ctx.fillRect(ROOM_WEST.x + 80, 480, ROOM_WEST.w - 80, 120);
-      ctx.strokeStyle = "rgba(232,190,94,0.45)";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(ROOM_WEST.x + 80, 480, ROOM_WEST.w - 80, 120);
-    } else {
-      ctx.strokeStyle = "rgba(0,0,0,0.28)";
-      ctx.lineWidth = 2;
-      for (let y = ROOM_WEST.y; y < ROOM_WEST.y + ROOM_WEST.h; y += 38) {
-        ctx.beginPath();
-        ctx.moveTo(ROOM_WEST.x, y);
-        ctx.lineTo(ROOM_WEST.x + ROOM_WEST.w, y);
-        ctx.stroke();
+    // Draw all 4 rooms
+    for (const id of ["A", "B", "C", "D"]) {
+      const rm = ROOMS[id];
+      const open = unlockedRooms.has(id);
+      ctx.fillStyle = open ? currentMapDef.floors[id] : currentMapDef.lockedFloor;
+      ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
+
+      if (id === "A" && currentMapDef.hasCarpet) {
+        ctx.fillStyle = "#5c1f24";
+        ctx.fillRect(rm.x + 120, rm.y + 220, rm.w - 120, 120);
+        ctx.strokeStyle = "rgba(232,190,94,0.45)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rm.x + 120, rm.y + 220, rm.w - 120, 120);
+      } else if (id === "D" && currentMapDef.hasCarpet && open) {
+        // Theater main stage spotlight & velvet curtain
+        ctx.fillStyle = "rgba(180, 38, 42, 0.25)";
+        ctx.fillRect(rm.x + rm.w - 42, rm.y, 42, rm.h);
+        const sg = ctx.createRadialGradient(rm.x + rm.w / 2, rm.y + rm.h / 2, 40, rm.x + rm.w / 2, rm.y + rm.h / 2, 340);
+        sg.addColorStop(0, "rgba(255, 226, 150, 0.16)");
+        sg.addColorStop(1, "rgba(255, 226, 150, 0)");
+        ctx.fillStyle = sg;
+        ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
       }
+
+      // Subtle floor grid
+      ctx.strokeStyle = open ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.015)";
+      ctx.lineWidth = 1;
+      for (let x = rm.x; x < rm.x + rm.w; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, rm.y); ctx.lineTo(x, rm.y + rm.h); ctx.stroke();
+      }
+      for (let y = rm.y; y < rm.y + rm.h; y += 64) {
+        ctx.beginPath(); ctx.moveTo(rm.x, y); ctx.lineTo(rm.x + rm.w, y); ctx.stroke();
+      }
+
+      // Room label
+      ctx.fillStyle = open ? "rgba(255,255,255,0.055)" : "rgba(255,255,255,0.025)";
+      ctx.font = "900 40px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(currentMapDef.labels[id], rm.x + rm.w / 2, rm.y + rm.h / 2 + 14);
     }
 
-    // East room floor
-    ctx.fillStyle = doorOpen ? currentMapDef.eastFloor : currentMapDef.eastLockedFloor;
-    ctx.fillRect(ROOM_EAST.x, ROOM_EAST.y, ROOM_EAST.w, ROOM_EAST.h);
-    if (currentMapDef.hasCarpet && doorOpen) {
-      // Stage spotlights & velvet curtain edge
-      ctx.fillStyle = "rgba(180, 38, 42, 0.25)";
-      ctx.fillRect(ROOM_EAST.x + ROOM_EAST.w - 42, ROOM_EAST.y, 42, ROOM_EAST.h);
-      const sg = ctx.createRadialGradient(1300, 540, 40, 1300, 540, 320);
-      sg.addColorStop(0, "rgba(255, 226, 150, 0.14)");
-      sg.addColorStop(1, "rgba(255, 226, 150, 0)");
-      ctx.fillStyle = sg;
-      ctx.fillRect(ROOM_EAST.x, ROOM_EAST.y, ROOM_EAST.w, ROOM_EAST.h);
-    }
-    ctx.strokeStyle = "rgba(255,255,255,0.04)";
-    ctx.lineWidth = 1;
-    for (let x = ROOM_EAST.x; x < ROOM_EAST.x + ROOM_EAST.w; x += 64) {
-      ctx.beginPath(); ctx.moveTo(x, ROOM_EAST.y); ctx.lineTo(x, ROOM_EAST.y + ROOM_EAST.h); ctx.stroke();
-    }
-    for (let y = ROOM_EAST.y; y < ROOM_EAST.y + ROOM_EAST.h; y += 64) {
-      ctx.beginPath(); ctx.moveTo(ROOM_EAST.x, y); ctx.lineTo(ROOM_EAST.x + ROOM_EAST.w, y); ctx.stroke();
-    }
-
-    // Door floor threshold
+    // Door thresholds
     ctx.fillStyle = "#3a352f";
-    ctx.fillRect(DOOR.x, DOOR.y, DOOR.w, DOOR.h);
-
-    // Room labels etched lightly on floor
-    ctx.fillStyle = "rgba(255,255,255,0.055)";
-    ctx.font = "900 44px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(currentMapDef.westLabel, 540, 560);
-    ctx.fillText(currentMapDef.eastLabel, 1300, 560);
+    for (const d of DOORS) {
+      ctx.fillRect(d.x, d.y, d.w, d.h);
+    }
 
     // Blood decals
     for (const d of decals) {
@@ -1586,41 +1800,24 @@
     ctx.strokeStyle = "#181a1e";
     ctx.lineWidth = 3;
 
-    // Outer walls surrounding both rooms (leaving barricade gaps)
-    const wallRects = [
-      // Top
-      { x: 120, y: 120, w: 300, h: 40 },
-      { x: 540, y: 120, w: 700, h: 40 },
-      { x: 1360, y: 120, w: 320, h: 40 },
-      // Bottom
-      { x: 120, y: 920, w: 300, h: 40 },
-      { x: 540, y: 920, w: 700, h: 40 },
-      { x: 1360, y: 920, w: 320, h: 40 },
-      // Left
-      { x: 120, y: 160, w: 40, h: 120 },
-      { x: 120, y: 400, w: 40, h: 280 },
-      { x: 120, y: 800, w: 40, h: 120 },
-      // Right
-      { x: 1640, y: 160, w: 40, h: 320 },
-      { x: 1640, y: 600, w: 40, h: 320 },
-    ];
-
+    const wallRects = makeSharedOuterWalls();
     for (const r of wallRects.concat(STATIC_WALLS)) {
       ctx.fillRect(r.x, r.y, r.w, r.h);
       ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
 
-    // Locked Door
-    if (!doorOpen) {
+    // Locked Doors (all 4)
+    for (const d of DOORS) {
+      if (d.open) continue;
       ctx.fillStyle = "#7a2c26";
-      ctx.fillRect(DOOR.x, DOOR.y, DOOR.w, DOOR.h);
+      ctx.fillRect(d.x, d.y, d.w, d.h);
       ctx.strokeStyle = "#f2c14e";
       ctx.lineWidth = 3;
-      ctx.strokeRect(DOOR.x + 2, DOOR.y + 2, DOOR.w - 4, DOOR.h - 4);
+      ctx.strokeRect(d.x + 2, d.y + 2, d.w - 4, d.h - 4);
       ctx.fillStyle = "#ffd96b";
       ctx.font = "bold 12px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(String(DOOR.cost), DOOR.cx, DOOR.cy + 4);
+      ctx.fillText(String(d.cost), d.cx, d.cy + 4);
     }
 
     // Barricades
@@ -1715,7 +1912,7 @@
     const nowSec = performance.now() / 1000;
     for (const part of mapParts) {
       if (part.picked) continue;
-      if (!doorOpen && part.x > 940) continue;
+      if (!unlockedRooms.has(part.room)) continue;
       const bob = Math.sin(nowSec * 3.5 + part.x * 0.02) * 3.5;
       ctx.save();
       ctx.translate(part.x, part.y + bob);
@@ -1831,6 +2028,12 @@
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, z.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (z.burnTimer > 0) {
+        ctx.strokeStyle = "rgba(255, 132, 48, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, z.radius + 4, 0, Math.PI * 2);
         ctx.stroke();
       } else if (z.freezeTimer > 0) {
         ctx.strokeStyle = "rgba(155, 242, 255, 0.9)";
@@ -2127,9 +2330,15 @@
     ctx.fillStyle = def.pap ? "#ff99f5" : "#f2efe9";
     ctx.font = "900 15px monospace";
     ctx.fillText(def.name, viewW - 38, viewH - 72);
+    if (def.aat) {
+      const aat = AAT_DEFS[def.aat];
+      ctx.fillStyle = aatCooldown > 0 ? "rgba(200,200,210,0.5)" : aat.color;
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillText(aatCooldown > 0 ? `${aat.name} (${aatCooldown.toFixed(1)}s)` : `${aat.name} READY`, viewW - 38, viewH - 54);
+    }
     ctx.fillStyle = inst.mag <= Math.max(2, Math.floor(def.magSize * 0.25)) ? "#ff685e" : "#ffe07d";
     ctx.font = "900 32px monospace";
-    ctx.fillText(`${inst.mag} / ${inst.reserve}`, viewW - 38, viewH - 36);
+    ctx.fillText(`${inst.mag} / ${inst.reserve}`, viewW - 38, viewH - 28);
 
     // Slot indicators (supports Mule Kick 3rd slot!)
     if (player.weapons.length > 1) {
@@ -2195,7 +2404,7 @@
     if (mode === "title") {
       // Atmospheric background preview
       ctx.save();
-      ctx.translate(viewW / 2 - 540, viewH / 2 - 540);
+      ctx.translate(viewW / 2 - 620, viewH / 2 - 440);
       drawFloor();
       drawWallsAndBarricades();
       drawInteractables();
