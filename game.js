@@ -275,9 +275,11 @@
 
   let selectedMapId = "bunker";
   let ROOMS = {};
+  let ROOM_IDS = [];
   let DOORS = [];
   let STATIC_WALLS = [];
   let OUTER_WALLS = [];
+  let TRAPS = [];
   let WALL_BUYS = [];
   let PERK_MACHINES = [];
   let MYSTERY_BOX = { x: 1860, y: 1180, w: 100, h: 52, cost: 950 };
@@ -378,6 +380,10 @@
       mysteryBox: { x: 1810, y: 1200, w: 100, h: 52, cost: 950 },
       workbench: { x: 200, y: 665, w: 78, h: 62 },
       pap: { x: 1860, y: 740, w: 78, h: 72, cost: 5000, repackCost: 2500 },
+      traps: () => [
+        { id: "elec1", kind: "electric", name: "電撃トラップ", x: 840, y: 245, w: 40, h: 150, swX: 820, swY: 230, cost: 1000, active: 0, cd: 0, tick: 0 },
+        { id: "fire1", kind: "fire", name: "火炎トラップ", x: 1500, y: 485, w: 180, h: 36, swX: 1470, swY: 465, cost: 1000, active: 0, cd: 0, tick: 0 },
+      ],
       parts: () => [
         { id: "s1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 700, y: 640, picked: false },
         { id: "s2", room: "C", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 690, y: 1090, picked: false },
@@ -446,6 +452,10 @@
       mysteryBox: { x: 1830, y: 1200, w: 100, h: 52, cost: 950 },
       workbench: { x: 455, y: 710, w: 72, h: 66 },
       pap: { x: 1820, y: 970, w: 78, h: 72, cost: 5000, repackCost: 2500 },
+      traps: () => [
+        { id: "telec1", kind: "electric", name: "電撃トラップ", x: 560, y: 325, w: 40, h: 150, swX: 540, swY: 310, cost: 1000, active: 0, cd: 0, tick: 0 },
+        { id: "tfire1", kind: "fire", name: "火炎トラップ", x: 1545, y: 662, w: 170, h: 36, swX: 1515, swY: 645, cost: 1000, active: 0, cd: 0, tick: 0 },
+      ],
       parts: () => [
         { id: "ts1", room: "A", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 350, y: 280, picked: false },
         { id: "ts2", room: "B", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1760, y: 310, picked: false },
@@ -455,15 +465,91 @@
         { id: "tc2", room: "C", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 690, y: 810, picked: false },
       ],
     },
+    // FACTORY: 5-ROOM H-SHAPED HUB! (2 tall wings + wide north catwalk + central courtyard + wide foundry)
+    factory: {
+      id: "factory",
+      startRoom: "M",
+      rooms: {
+        W: { id: "W", x: 160, y: 160, w: 380, h: 1160 },   // Tall West Dock
+        E: { id: "E", x: 1660, y: 160, w: 380, h: 1160 },  // Tall East Turbine
+        N: { id: "N", x: 580, y: 160, w: 1040, h: 300 },   // Wide North Catwalk
+        M: { id: "M", x: 580, y: 500, w: 1040, h: 460 },   // Central Courtyard Hub (START!)
+        S: { id: "S", x: 580, y: 1000, w: 1040, h: 320 },  // Wide South Foundry
+      },
+      labels: { W: "WEST DOCK", E: "TURBINE", N: "CATWALK", M: "COURTYARD", S: "FOUNDRY" },
+      floors: { W: "#292c30", E: "#252930", N: "#303338", M: "#2d2a24", S: "#332620" },
+      lockedFloor: "#15171b",
+      barricadeRoomOverrides: { n1: "N", n2: "N", s1: "S", s2: "S", w1: "W", w2: "W", e1: "E", e2: "E" },
+      playerSpawn: { x: 1100, y: 730 },
+      interiorWalls: [
+        // Vertical west x:540..580 (doors: y 240..380 W<->N, y 650..810 W<->M, y 1080..1220 W<->S)
+        { x: 540, y: 160, w: 40, h: 80 },
+        { x: 540, y: 380, w: 40, h: 270 },
+        { x: 540, y: 810, w: 40, h: 270 },
+        { x: 540, y: 1220, w: 40, h: 100 },
+        // Vertical east x:1620..1660 (doors: y 240..380 E<->N, y 650..810 E<->M, y 1080..1220 E<->S)
+        { x: 1620, y: 160, w: 40, h: 80 },
+        { x: 1620, y: 380, w: 40, h: 270 },
+        { x: 1620, y: 810, w: 40, h: 270 },
+        { x: 1620, y: 1220, w: 40, h: 100 },
+        // Horizontal N|M (solid!) y:460..500
+        { x: 580, y: 460, w: 1040, h: 40 },
+        // Horizontal M|S (solid!) y:960..1000
+        { x: 580, y: 960, w: 1040, h: 40 },
+        // Hub pillars
+        { x: 820, y: 690, w: 72, h: 72 },
+        { x: 1308, y: 690, w: 72, h: 72 },
+      ],
+      doors: [
+        { id: "wm", from: "M", to: "W", x: 540, y: 650, w: 40, h: 160, cx: 560, cy: 730, cost: 750, open: false },
+        { id: "em", from: "M", to: "E", x: 1620, y: 650, w: 40, h: 160, cx: 1640, cy: 730, cost: 750, open: false },
+        { id: "wn", from: "W", to: "N", x: 540, y: 240, w: 40, h: 140, cx: 560, cy: 310, cost: 1000, open: false },
+        { id: "en", from: "E", to: "N", x: 1620, y: 240, w: 40, h: 140, cx: 1640, cy: 310, cost: 1000, open: false },
+        { id: "ws", from: "W", to: "S", x: 540, y: 1080, w: 40, h: 140, cx: 560, cy: 1150, cost: 1250, open: false },
+        { id: "es", from: "E", to: "S", x: 1620, y: 1080, w: 40, h: 140, cx: 1640, cy: 1150, cost: 1250, open: false },
+      ],
+      wallBuys: [
+        { weaponId: "mp5k", x: 1040, y: 502, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 1160, y: 958, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1100, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+        { weaponId: "thompson", x: 1100, y: 1318, nx: 0, ny: -1, cost: 1500, ammoCost: 750 },
+      ],
+      perks: [
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 615, y: 520, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 1920, y: 185, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 205, y: 1245, w: 62, h: 42 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 615, y: 185, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1920, y: 1245, w: 62, h: 42 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 205, y: 185, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1520, y: 520, w: 62, h: 42 },
+      ],
+      mysteryBox: { x: 1050, y: 260, w: 100, h: 52, cost: 950 },
+      workbench: { x: 1060, y: 865, w: 80, h: 62 },
+      pap: { x: 1060, y: 1120, w: 78, h: 72, cost: 5000, repackCost: 2500 },
+      traps: () => [
+        { id: "felec1", kind: "electric", name: "電撃トラップ", x: 540, y: 655, w: 40, h: 150, swX: 590, swY: 640, cost: 1000, active: 0, cd: 0, tick: 0 },
+        { id: "ffire1", kind: "fire", name: "火炎トラップ", x: 1620, y: 655, w: 40, h: 150, swX: 1595, swY: 640, cost: 1000, active: 0, cd: 0, tick: 0 },
+      ],
+      parts: () => [
+        { id: "fs1", room: "M", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 700, y: 860, picked: false },
+        { id: "fs2", room: "W", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 350, y: 600, picked: false },
+        { id: "fp1", room: "N", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 1380, y: 290, picked: false },
+        { id: "fp2", room: "E", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1840, y: 740, picked: false },
+        { id: "fc1", room: "S", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 760, y: 1160, picked: false },
+        { id: "fc2", room: "S", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1440, y: 1160, picked: false },
+      ],
+    },
   };
 
   function applyMap(mapId) {
     currentMapDef = MAP_DEFS[mapId] || MAP_DEFS.bunker;
     selectedMapId = currentMapDef.id;
     ROOMS = currentMapDef.rooms;
+    ROOM_IDS = Object.keys(ROOMS);
     OUTER_WALLS = makeSharedOuterWalls();
     DOORS = currentMapDef.doors.map((d) => ({ ...d }));
     STATIC_WALLS = currentMapDef.interiorWalls.map((w) => ({ ...w }));
+    TRAPS = currentMapDef.traps ? currentMapDef.traps() : [];
     WALL_BUYS = currentMapDef.wallBuys.map((w) => ({ ...w }));
     PERK_MACHINES = currentMapDef.perks.map((p) => ({ ...p }));
     MYSTERY_BOX = { ...currentMapDef.mysteryBox };
@@ -472,14 +558,13 @@
   }
 
   function roomOf(x, y) {
-    for (const id of ["A", "B", "C", "D"]) {
+    for (const id of ROOM_IDS) {
       const rm = ROOMS[id];
       if (rm && x >= rm.x && x <= rm.x + rm.w && y >= rm.y && y <= rm.y + rm.h) return id;
     }
-    // Nearest room center fallback (e.g. inside doorway gap)
-    let best = "A";
+    let best = ROOM_IDS[0] || "A";
     let bestD = Infinity;
-    for (const id of ["A", "B", "C", "D"]) {
+    for (const id of ROOM_IDS) {
       const rm = ROOMS[id];
       const d = Math.hypot(x - (rm.x + rm.w / 2), y - (rm.y + rm.h / 2));
       if (d < bestD) { bestD = d; best = id; }
@@ -488,7 +573,8 @@
   }
 
   function computeUnlockedRooms() {
-    const unlocked = new Set(["A"]);
+    const startId = (currentMapDef && currentMapDef.startRoom) || ROOM_IDS[0] || "A";
+    const unlocked = new Set([startId]);
     let changed = true;
     while (changed) {
       changed = false;
@@ -1213,6 +1299,35 @@
       };
     }
 
+    // Traps (switches & active gates)
+    for (const tr of TRAPS) {
+      const isElec = tr.kind === "electric";
+      const mainCol = isElec ? "#5be7ff" : "#ff6b35";
+      ctx.save();
+      // Floor grate / strip
+      ctx.fillStyle = tr.active > 0
+        ? (isElec ? "rgba(91,231,255,0.45)" : "rgba(255,107,53,0.52)")
+        : "rgba(30,34,40,0.65)";
+      ctx.fillRect(tr.x, tr.y, tr.w, tr.h);
+      ctx.strokeStyle = tr.active > 0 ? mainCol : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = tr.active > 0 ? 3 : 1.5;
+      ctx.strokeRect(tr.x, tr.y, tr.w, tr.h);
+      // Wall switch box
+      ctx.fillStyle = tr.active > 0 ? mainCol : tr.cd > 0 ? "#4a4a52" : "#2b323b";
+      ctx.shadowColor = tr.active > 0 ? mainCol : "transparent";
+      ctx.shadowBlur = tr.active > 0 ? 16 : 0;
+      ctx.fillRect(tr.swX - 11, tr.swY - 11, 22, 22);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(tr.swX - 11, tr.swY - 11, 22, 22);
+      ctx.fillStyle = "#fff";
+      ctx.font = "900 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(isElec ? "⚡" : "🔥", tr.swX, tr.swY + 4);
+      ctx.restore();
+    }
+
     // Workbench (Shield & Cryo Cannon)
     const wbCx = WORKBENCH.x + WORKBENCH.w / 2;
     const wbCy = WORKBENCH.y + WORKBENCH.h / 2;
@@ -1247,7 +1362,32 @@
       }
     }
 
-    // Doors (all 4 loop doors)
+    // Traps (Electric / Fire switches)
+    for (const tr of TRAPS) {
+      if (dist(player.x, player.y, tr.swX, tr.swY) < 76) {
+        if (tr.active > 0) {
+          return {
+            type: "info", cost: 0,
+            label: `${tr.name} 稼働中 (${Math.ceil(tr.active)}s)`,
+            canAfford: true,
+          };
+        }
+        if (tr.cd > 0) {
+          return {
+            type: "info", cost: 0,
+            label: `${tr.name} 冷却中 (${Math.ceil(tr.cd)}s)`,
+            canAfford: false,
+          };
+        }
+        return {
+          type: "trap", trap: tr, cost: tr.cost,
+          label: `[E] ${tr.name} 起動 (${tr.cost})`,
+          canAfford: player.points >= tr.cost,
+        };
+      }
+    }
+
+    // Doors (all map doors)
     for (const d of DOORS) {
       if (d.open) continue;
       if (dist(player.x, player.y, d.cx, d.cy) < 105) {
@@ -1390,6 +1530,14 @@
       sfx.perk();
       giveOrReplaceWeapon("cryo");
       addPopup("CRYO CANNON 作成!", player.x, player.y - 36, "#8ff5ff");
+    } else if (it.type === "trap") {
+      player.points -= it.cost;
+      it.trap.active = 12.0;
+      it.trap.cd = 0;
+      it.trap.tick = 0;
+      if (it.trap.kind === "electric") sfx.lightning();
+      else sfx.nuke();
+      addPopup(`${it.trap.name} ON!`, it.trap.x + it.trap.w / 2, it.trap.y - 16, it.trap.kind === "electric" ? "#5be7ff" : "#ff723b");
     } else if (it.type === "door") {
       player.points -= it.cost;
       it.door.open = true;
@@ -1445,6 +1593,69 @@
     if (comboTimer > 0) {
       comboTimer -= dt;
       if (comboTimer <= 0) comboCount = 0;
+    }
+
+    // Traps update (Electric & Fire)
+    for (const tr of TRAPS) {
+      if (tr.active > 0) {
+        tr.active = Math.max(0, tr.active - dt);
+        tr.tick -= dt;
+        if (tr.tick <= 0) {
+          tr.tick = 0.22;
+          // Visual sparks / flames along trap strip
+          const sx = tr.x + rand(0, tr.w);
+          const sy = tr.y + rand(0, tr.h);
+          if (tr.kind === "electric") {
+            spawnLightningArc(
+              tr.x + rand(0, tr.w), tr.y + rand(0, tr.h),
+              tr.x + rand(0, tr.w), tr.y + rand(0, tr.h),
+              "#6beeff", 2.5
+            );
+          } else {
+            spawnSparks(sx, sy, Math.random() < 0.5 ? "#ff9933" : "#ff4d24", 4);
+          }
+          // Fry/burn zombies overlapping trap rectangle
+          const pad = 16;
+          for (let zi = zombies.length - 1; zi >= 0; zi--) {
+            const z = zombies[zi];
+            if (z.x >= tr.x - pad && z.x <= tr.x + tr.w + pad && z.y >= tr.y - pad && z.y <= tr.y + tr.h + pad) {
+              if (tr.kind === "electric") {
+                z.stunTimer = Math.max(z.stunTimer, 0.55);
+                damageZombie(zi, 260, rand(0, Math.PI * 2), false);
+              } else {
+                z.burnTimer = Math.max(z.burnTimer || 0, 3.0);
+                damageZombie(zi, 190, rand(0, Math.PI * 2), false);
+              }
+            }
+          }
+          // Light caution damage to player if walking straight into active trap
+          if (player.hitInvuln <= 0 &&
+              player.x >= tr.x - 8 && player.x <= tr.x + tr.w + 8 &&
+              player.y >= tr.y - 8 && player.y <= tr.y + tr.h + 8) {
+            player.hp -= 18;
+            player.regenDelay = 2.8;
+            player.hitInvuln = 0.7;
+            sfx.hurt();
+            screenShake = 5;
+            if (player.hp <= 0) {
+              if (player.perks.qrev) {
+                player.perks.qrev = false;
+                player.hp = player.maxHp;
+                player.hitInvuln = 2.4;
+                sfx.revive();
+                addPopup("QUICK REVIVE!", player.x, player.y - 38, "#4dc9ff");
+              } else {
+                player.hp = 0;
+                endGame();
+                return;
+              }
+            }
+          }
+        }
+        if (tr.active === 0) tr.cd = 22.0;
+      } else if (tr.cd > 0) {
+        tr.cd = Math.max(0, tr.cd - dt);
+      }
     }
 
     if (buffs.instakill > 0) buffs.instakill = Math.max(0, buffs.instakill - dt);
@@ -1845,8 +2056,8 @@
     ctx.fillStyle = "#0e1116";
     ctx.fillRect(0, 0, WORLD.w, WORLD.h);
 
-    // Draw all 4 rooms
-    for (const id of ["A", "B", "C", "D"]) {
+    // Draw all rooms (supports any room count!)
+    for (const id of ROOM_IDS) {
       const rm = ROOMS[id];
       const open = unlockedRooms.has(id);
       ctx.fillStyle = open ? currentMapDef.floors[id] : currentMapDef.lockedFloor;
@@ -1991,6 +2202,35 @@
       ctx.font = "900 11px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(pm.short || pm.id.toUpperCase(), pm.x + pm.w / 2, pm.y + pm.h / 2 + 4);
+      ctx.restore();
+    }
+
+    // Traps (switches & active gates)
+    for (const tr of TRAPS) {
+      const isElec = tr.kind === "electric";
+      const mainCol = isElec ? "#5be7ff" : "#ff6b35";
+      ctx.save();
+      // Floor grate / strip
+      ctx.fillStyle = tr.active > 0
+        ? (isElec ? "rgba(91,231,255,0.45)" : "rgba(255,107,53,0.52)")
+        : "rgba(30,34,40,0.65)";
+      ctx.fillRect(tr.x, tr.y, tr.w, tr.h);
+      ctx.strokeStyle = tr.active > 0 ? mainCol : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = tr.active > 0 ? 3 : 1.5;
+      ctx.strokeRect(tr.x, tr.y, tr.w, tr.h);
+      // Wall switch box
+      ctx.fillStyle = tr.active > 0 ? mainCol : tr.cd > 0 ? "#4a4a52" : "#2b323b";
+      ctx.shadowColor = tr.active > 0 ? mainCol : "transparent";
+      ctx.shadowBlur = tr.active > 0 ? 16 : 0;
+      ctx.fillRect(tr.swX - 11, tr.swY - 11, 22, 22);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(tr.swX - 11, tr.swY - 11, 22, 22);
+      ctx.fillStyle = "#fff";
+      ctx.font = "900 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(isElec ? "⚡" : "🔥", tr.swX, tr.swY + 4);
       ctx.restore();
     }
 
@@ -2396,7 +2636,7 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(mmX - 4, mmY - 4, mmW + 8, mmH + 8);
 
-    for (const id of ["A", "B", "C", "D"]) {
+    for (const id of ROOM_IDS) {
       const rm = ROOMS[id];
       const open = unlockedRooms.has(id);
       ctx.fillStyle = open ? "rgba(80,86,98,0.65)" : "rgba(28,30,36,0.85)";
