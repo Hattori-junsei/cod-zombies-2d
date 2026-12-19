@@ -18,7 +18,14 @@
 - `1` / `2` / `3` / `マウスホイール`: 武器切替（Mule Kick取得で3枠）
 
 ## 主な実装要素
-- **ワンダーウェポン（ミステリーボックス）**: `RAY GUN` / `THUNDERGUN` / `WUNDERWAFFE DG-2`
+- **マップ選択（2種）**: `BUNKER`（2部屋・王道サバイバル） / `THEATER`（劇場風・広間トレイン）
+- **ワンダーウェポン**:
+  - ミステリーボックス: `RAY GUN` / `THUNDERGUN` / `WUNDERWAFFE DG-2`
+  - 作業台クラフト限定: `CRYO CANNON`（冷凍スプラッシュで足止め＆高火力）
+- **パーツ収集 & 作業台**:
+  - 盾パーツ（2個）→ ゾンビ盾（被弾を吸収・壊れたら500ptで再補給）
+  - 冷却コア・凍結ノズル（2個）→ `CRYO CANNON`
+  - 電源コア（2個）→ **Pack-a-Punch** 起動（`5000pt`で威力2.2倍・装弾数UP・固有強化名）
 - **パーク（7種）**: `QUICK REVIVE` / `SPEED COLA` / `ELECTRIC CHERRY` / `JUGGERNOG` / `DOUBLE TAP` / `STAMIN-UP` / `MULE KICK`
 
 ## GitHub Pages で公開する手順

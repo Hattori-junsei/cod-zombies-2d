@@ -7,6 +7,8 @@
   const gameoverEl = document.getElementById("gameover");
   const startBtn = document.getElementById("start-btn");
   const restartBtn = document.getElementById("restart-btn");
+  const menuBtn = document.getElementById("menu-btn");
+  const mapButtons = document.querySelectorAll(".map-btn");
   const goRoundEl = document.getElementById("go-round");
   const goKillsEl = document.getElementById("go-kills");
   const goPointsEl = document.getElementById("go-points");
@@ -135,6 +137,20 @@
         setTimeout(() => playTone(f, 0.24, "sine", 0.09), i * 70);
       });
     },
+    cryo() {
+      playNoise(0.28, 0.16, 2600, "bandpass");
+      playTone(980, 0.25, "sine", 0.09, 320);
+      playTone(1480, 0.18, "triangle", 0.05, 520);
+    },
+    pickup() {
+      playTone(659, 0.09, "triangle", 0.09);
+      setTimeout(() => playTone(988, 0.14, "triangle", 0.09), 70);
+    },
+    pap() {
+      [330, 440, 554, 659, 880, 1108].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.22, "sawtooth", 0.065), i * 65);
+      });
+    },
     boxTick() { playTone(420 + Math.random() * 260, 0.05, "square", 0.04); },
   };
 
@@ -190,64 +206,187 @@
       magSize: 3, maxReserve: 15, reloadTime: 2.35, pellets: 1, spread: 0.015,
       bulletSpeed: 980, color: "#5be7ff", range: 940, wonder: true, isTesla: true,
     },
+    cryo: {
+      id: "cryo", name: "CRYO CANNON", damage: 190, fireRate: 0.34, auto: true,
+      magSize: 12, maxReserve: 72, reloadTime: 1.85, pellets: 1, spread: 0.04,
+      bulletSpeed: 760, color: "#9bf2ff", range: 740, splash: 118, wonder: true, isCryo: true,
+    },
+  };
+
+  const PAP_NAMES = {
+    m1911: "MUSTANG & SALLY",
+    mp5k: "MP115 COLLIDER",
+    m870: "LONE SURVIVOR",
+    ak47: "REZURRECTION",
+    thompson: "GIBSBUTCHER",
+    deagle: "ANNIHILATOR",
+    mg42: "BARRACUDA FU-A11",
+    raygun: "PORTER'S X2 RAY GUN",
+    thundergun: "ZEUS CANNON",
+    wunderwaffe: "DG-3 JZ",
+    cryo: "WINTER'S FURY",
   };
 
   const BOX_POOL = ["thompson", "m870", "ak47", "deagle", "mg42", "raygun", "thundergun", "wunderwaffe"];
   const WONDER_POOL = ["raygun", "thundergun", "wunderwaffe"];
 
-  function createWeaponInstance(id) {
-    const def = WEAPON_DEFS[id];
-    return { id: def.id, mag: def.magSize, reserve: def.maxReserve };
+  function getWeaponStats(inst) {
+    const base = WEAPON_DEFS[inst.id];
+    if (!inst.pap) return { ...base, pap: false };
+    return {
+      ...base,
+      pap: true,
+      name: PAP_NAMES[inst.id] || `${base.name} Mk.II`,
+      damage: Math.round(base.damage * 2.2),
+      magSize: Math.max(base.magSize + 1, Math.round(base.magSize * 1.6)),
+      maxReserve: Math.round(base.maxReserve * 1.5),
+      reloadTime: base.reloadTime * 0.85,
+      color: "#ff66ef",
+      splash: base.splash ? Math.round(base.splash * 1.25) : 0,
+      range: Math.round(base.range * 1.15),
+    };
   }
 
-  // ---------- World Layout ----------
-  const WORLD = { w: 1800, h: 1080 };
-  const ROOM_WEST = { x: 160, y: 160, w: 760, h: 760 }; // 160..920, 160..920
-  const ROOM_EAST = { x: 960, y: 160, w: 680, h: 760 }; // 960..1640, 160..920
-  const DOOR = { x: 920, y: 460, w: 40, h: 160, cost: 1000, cx: 940, cy: 540 };
-
-  const STATIC_WALLS = [
-    // Dividing wall (top & bottom of doorway)
-    { x: 920, y: 160, w: 40, h: 300 },
-    { x: 920, y: 620, w: 40, h: 300 },
-    // Small cover pillars
-    { x: 460, y: 480, w: 70, h: 120 },
-    { x: 1240, y: 480, w: 70, h: 120 },
-  ];
-
-  function createBarricades() {
-    return [
-      // Starting room
-      { id: "w1", room: "west", x: 420, y: 120, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 60, winX: 480, winY: 118, inX: 480, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "w2", room: "west", x: 420, y: 920, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 1020, winX: 480, winY: 962, inX: 480, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "w3", room: "west", x: 120, y: 280, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 340, winX: 118, winY: 340, inX: 205, inY: 340, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "w4", room: "west", x: 120, y: 680, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 740, winX: 118, winY: 740, inX: 205, inY: 740, boards: 5, maxBoards: 5, tearTimer: 0 },
-      // Back room (active when door opens)
-      { id: "e1", room: "east", x: 1240, y: 120, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 60, winX: 1300, winY: 118, inX: 1300, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "e2", room: "east", x: 1240, y: 920, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 1020, winX: 1300, winY: 962, inX: 1300, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
-      { id: "e3", room: "east", x: 1640, y: 480, w: 40, h: 120, horiz: false, spawnX: 1740, spawnY: 540, winX: 1682, winY: 540, inX: 1595, inY: 540, boards: 5, maxBoards: 5, tearTimer: 0 },
-    ];
+  function createWeaponInstance(id, pap = false) {
+    const inst = { id, mag: 0, reserve: 0, pap };
+    const stats = getWeaponStats(inst);
+    inst.mag = stats.magSize;
+    inst.reserve = stats.maxReserve;
+    return inst;
   }
 
-  const WALL_BUYS = [
-    { weaponId: "mp5k", x: 740, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
-    { weaponId: "m870", x: 740, y: 918, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
-    { weaponId: "ak47", x: 1085, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
-  ];
+  // ---------- Map Definitions (Bunker & Theater) ----------
+  let selectedMapId = "bunker";
+  let WORLD = { w: 1800, h: 1080 };
+  let ROOM_WEST = { x: 160, y: 160, w: 760, h: 760 };
+  let ROOM_EAST = { x: 960, y: 160, w: 680, h: 760 };
+  let DOOR = { x: 920, y: 460, w: 40, h: 160, cost: 1000, cx: 940, cy: 540 };
+  let STATIC_WALLS = [];
+  let WALL_BUYS = [];
+  let PERK_MACHINES = [];
+  let MYSTERY_BOX = { x: 1510, y: 825, w: 100, h: 52, cost: 950 };
+  let WORKBENCH = { x: 765, y: 500, w: 64, h: 100 };
+  let PAP_MACHINE = { x: 1530, y: 510, w: 74, h: 66, cost: 5000 };
+  let currentMapDef = null;
 
-  const PERK_MACHINES = [
-    // West room (Starting room)
-    { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 195, y: 868, w: 62, h: 42 },
-    { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 172, w: 62, h: 42 },
-    { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 172, y: 509, w: 42, h: 62 },
-    // East room (Sector B)
-    { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1065, y: 868, w: 62, h: 42 },
-    { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1588, y: 270, w: 42, h: 62 },
-    { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1445, y: 172, w: 62, h: 42 },
-    { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1320, y: 868, w: 62, h: 42 },
-  ];
+  const MAP_DEFS = {
+    bunker: {
+      id: "bunker",
+      westLabel: "BUNKER",
+      eastLabel: "SECTOR B",
+      westFloor: "#2b2520",
+      eastFloor: "#2a2e33",
+      eastLockedFloor: "#1c1f24",
+      playerSpawn: { x: 360, y: 540 },
+      door: { x: 920, y: 460, w: 40, h: 160, cost: 1000, cx: 940, cy: 540 },
+      staticWalls: [
+        { x: 920, y: 160, w: 40, h: 300 },
+        { x: 920, y: 620, w: 40, h: 300 },
+        { x: 460, y: 480, w: 70, h: 120 },
+        { x: 1240, y: 480, w: 70, h: 120 },
+      ],
+      barricades: () => [
+        { id: "w1", room: "west", x: 420, y: 120, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 60, winX: 480, winY: 118, inX: 480, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "w2", room: "west", x: 420, y: 920, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 1020, winX: 480, winY: 962, inX: 480, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "w3", room: "west", x: 120, y: 280, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 340, winX: 118, winY: 340, inX: 205, inY: 340, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "w4", room: "west", x: 120, y: 680, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 740, winX: 118, winY: 740, inX: 205, inY: 740, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "e1", room: "east", x: 1240, y: 120, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 60, winX: 1300, winY: 118, inX: 1300, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "e2", room: "east", x: 1240, y: 920, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 1020, winX: 1300, winY: 962, inX: 1300, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "e3", room: "east", x: 1640, y: 480, w: 40, h: 120, horiz: false, spawnX: 1740, spawnY: 540, winX: 1682, winY: 540, inX: 1595, inY: 540, boards: 5, maxBoards: 5, tearTimer: 0 },
+      ],
+      wallBuys: [
+        { weaponId: "mp5k", x: 740, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 740, y: 918, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1085, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+      ],
+      perks: [
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 195, y: 868, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 172, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 172, y: 509, w: 42, h: 62 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1065, y: 868, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1588, y: 270, w: 42, h: 62 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1445, y: 172, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1320, y: 868, w: 62, h: 42 },
+      ],
+      mysteryBox: { x: 1510, y: 825, w: 100, h: 52, cost: 950 },
+      workbench: { x: 826, y: 235, w: 66, h: 86 },
+      pap: { x: 1528, y: 505, w: 78, h: 72, cost: 5000 },
+      parts: () => [
+        { id: "s1", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 640, y: 310, picked: false },
+        { id: "s2", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1130, y: 740, picked: false },
+        { id: "p1", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 320, y: 740, picked: false },
+        { id: "p2", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1480, y: 360, picked: false },
+        { id: "c1", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 840, y: 760, picked: false },
+        { id: "c2", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1460, y: 710, picked: false },
+      ],
+    },
+    theater: {
+      id: "theater",
+      westLabel: "LOBBY",
+      eastLabel: "MAIN STAGE",
+      westFloor: "#362023",
+      eastFloor: "#352c22",
+      eastLockedFloor: "#1f1918",
+      hasCarpet: true,
+      playerSpawn: { x: 390, y: 540 },
+      door: { x: 920, y: 450, w: 40, h: 180, cost: 1250, cx: 940, cy: 540 },
+      staticWalls: [
+        { x: 920, y: 160, w: 40, h: 290 },
+        { x: 920, y: 630, w: 40, h: 290 },
+        // Lobby desk & stage columns (great for looping/training!)
+        { x: 470, y: 270, w: 96, h: 48 },
+        { x: 1150, y: 320, w: 58, h: 58 },
+        { x: 1150, y: 700, w: 58, h: 58 },
+        { x: 1430, y: 500, w: 58, h: 80 },
+      ],
+      barricades: () => [
+        { id: "tw1", room: "west", x: 420, y: 120, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 60, winX: 480, winY: 118, inX: 480, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "tw2", room: "west", x: 420, y: 920, w: 120, h: 40, horiz: true, spawnX: 480, spawnY: 1020, winX: 480, winY: 962, inX: 480, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "tw3", room: "west", x: 120, y: 280, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 340, winX: 118, winY: 340, inX: 205, inY: 340, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "tw4", room: "west", x: 120, y: 680, w: 40, h: 120, horiz: false, spawnX: 60, spawnY: 740, winX: 118, winY: 740, inX: 205, inY: 740, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "te1", room: "east", x: 1240, y: 120, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 60, winX: 1300, winY: 118, inX: 1300, inY: 205, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "te2", room: "east", x: 1240, y: 920, w: 120, h: 40, horiz: true, spawnX: 1300, spawnY: 1020, winX: 1300, winY: 962, inX: 1300, inY: 875, boards: 5, maxBoards: 5, tearTimer: 0 },
+        { id: "te3", room: "east", x: 1640, y: 480, w: 40, h: 120, horiz: false, spawnX: 1740, spawnY: 540, winX: 1682, winY: 540, inX: 1595, inY: 540, boards: 5, maxBoards: 5, tearTimer: 0 },
+      ],
+      wallBuys: [
+        { weaponId: "mp5k", x: 700, y: 162, nx: 0, ny: 1, cost: 1000, ammoCost: 500 },
+        { weaponId: "m870", x: 700, y: 918, nx: 0, ny: -1, cost: 1250, ammoCost: 625 },
+        { weaponId: "ak47", x: 1110, y: 162, nx: 0, ny: 1, cost: 1500, ammoCost: 750 },
+      ],
+      perks: [
+        { id: "qrev", short: "QR", name: "QUICK REVIVE", desc: "ダウン時 自動蘇生", cost: 500, color: "#4dc9ff", x: 195, y: 868, w: 62, h: 42 },
+        { id: "speed", short: "SC", name: "SPEED COLA", desc: "リロード2倍", cost: 2000, color: "#2fd16b", x: 255, y: 172, w: 62, h: 42 },
+        { id: "echerry", short: "EC", name: "ELECTRIC CHERRY", desc: "リロード時 電撃スタン", cost: 2000, color: "#9a66ff", x: 172, y: 509, w: 42, h: 62 },
+        { id: "jugg", short: "JG", name: "JUGGERNOG", desc: "最大HP 2.5倍", cost: 2500, color: "#e0413a", x: 1045, y: 868, w: 62, h: 42 },
+        { id: "dtap", short: "DT", name: "DOUBLE TAP", desc: "連射＆威力UP", cost: 2000, color: "#e8a82e", x: 1588, y: 230, w: 42, h: 62 },
+        { id: "stam", short: "SU", name: "STAMIN-UP", desc: "移動速度UP", cost: 2000, color: "#f0d848", x: 1445, y: 172, w: 62, h: 42 },
+        { id: "mule", short: "MK", name: "MULE KICK", desc: "武器スロット3枠", cost: 3000, color: "#54b848", x: 1320, y: 868, w: 62, h: 42 },
+      ],
+      mysteryBox: { x: 1510, y: 825, w: 100, h: 52, cost: 950 },
+      workbench: { x: 1010, y: 245, w: 66, h: 86 },
+      pap: { x: 820, y: 765, w: 78, h: 72, cost: 5000 },
+      parts: () => [
+        { id: "ts1", kind: "shield", label: "盾フレーム", color: "#57d1ff", x: 640, y: 360, picked: false },
+        { id: "ts2", kind: "shield", label: "盾プレート", color: "#57d1ff", x: 1340, y: 690, picked: false },
+        { id: "tp1", kind: "pap", label: "電源コアA", color: "#ff66ef", x: 300, y: 720, picked: false },
+        { id: "tp2", kind: "pap", label: "電源コアB", color: "#ff66ef", x: 1530, y: 350, picked: false },
+        { id: "tc1", kind: "cryo", label: "冷却コア", color: "#8ff5ff", x: 760, y: 390, picked: false },
+        { id: "tc2", kind: "cryo", label: "凍結ノズル", color: "#8ff5ff", x: 1290, y: 340, picked: false },
+      ],
+    },
+  };
 
-  const MYSTERY_BOX = { x: 1510, y: 825, w: 100, h: 52, cost: 950 };
+  function applyMap(mapId) {
+    currentMapDef = MAP_DEFS[mapId] || MAP_DEFS.bunker;
+    selectedMapId = currentMapDef.id;
+    DOOR = { ...currentMapDef.door };
+    STATIC_WALLS = currentMapDef.staticWalls.map((w) => ({ ...w }));
+    WALL_BUYS = currentMapDef.wallBuys.map((w) => ({ ...w }));
+    PERK_MACHINES = currentMapDef.perks.map((p) => ({ ...p }));
+    MYSTERY_BOX = { ...currentMapDef.mysteryBox };
+    WORKBENCH = { ...currentMapDef.workbench };
+    PAP_MACHINE = { ...currentMapDef.pap };
+  }
 
   // ---------- Game State ----------
   let mode = "title"; // title | playing | gameover
@@ -270,6 +409,11 @@
   let fxArcs;
   let fxWaves;
   let barricades;
+  let mapParts;
+  let partsCollected;
+  let shieldCrafted;
+  let cryoCrafted;
+  let papUnlocked;
   let doorOpen;
   let round;
   let roundState; // "active" | "intermission"
@@ -289,9 +433,11 @@
   let repairCooldown = 0;
 
   function resetGame() {
+    applyMap(selectedMapId);
     player = {
-      x: 360, y: 540, radius: 17, angle: 0,
+      x: currentMapDef.playerSpawn.x, y: currentMapDef.playerSpawn.y, radius: 17, angle: 0,
       hp: 100, maxHp: 100,
+      shieldHp: 0, maxShieldHp: 150,
       regenDelay: 0, hitInvuln: 0,
       points: 500,
       weapons: [createWeaponInstance("m1911")],
@@ -315,7 +461,12 @@
     powerups = [];
     fxArcs = [];
     fxWaves = [];
-    barricades = createBarricades();
+    barricades = currentMapDef.barricades();
+    mapParts = currentMapDef.parts();
+    partsCollected = { shield: 0, pap: 0, cryo: 0 };
+    shieldCrafted = false;
+    cryoCrafted = false;
+    papUnlocked = false;
     doorOpen = false;
     round = 1;
     roundState = "active";
@@ -415,7 +566,7 @@
   }
 
   function currentWeaponInst() { return player.weapons[player.slot]; }
-  function currentWeaponDef() { return WEAPON_DEFS[player.weapons[player.slot].id]; }
+  function currentWeaponDef() { return getWeaponStats(player.weapons[player.slot]); }
 
   // ---------- Round Logic ----------
   function startNextRound() {
@@ -445,6 +596,7 @@
       attackCd: 0,
       hitFlash: 0,
       stunTimer: 0,
+      freezeTimer: 0,
       walkPhase: rand(0, Math.PI * 2),
       tint: Math.random() < 0.35 ? "#5a7254" : "#6c7a5f",
     });
@@ -461,7 +613,7 @@
     sfx.powerup();
     if (p.type === "maxammo") {
       for (const w of player.weapons) {
-        const def = WEAPON_DEFS[w.id];
+        const def = getWeaponStats(w);
         w.reserve = def.maxReserve;
       }
       addPopup("MAX AMMO!", player.x, player.y - 34, "#7cff9b");
@@ -629,7 +781,7 @@
   function giveOrReplaceWeapon(weaponId) {
     const existing = player.weapons.find((w) => w.id === weaponId);
     if (existing) {
-      const def = WEAPON_DEFS[weaponId];
+      const def = getWeaponStats(existing);
       existing.mag = def.magSize;
       existing.reserve = def.maxReserve;
       player.slot = player.weapons.indexOf(existing);
@@ -670,7 +822,8 @@
     }
 
     screenShake = Math.max(screenShake, def.pellets > 1 ? 6 : def.wonder ? 5 : 2.2);
-    sfx.shoot(def);
+    if (def.isCryo) sfx.cryo();
+    else sfx.shoot(def);
 
     const muzzleX = player.x + Math.cos(player.angle) * 24;
     const muzzleY = player.y + Math.sin(player.angle) * 24;
@@ -687,6 +840,8 @@
         splash: def.splash || 0,
         isRay: def.id === "raygun",
         isTesla: !!def.isTesla,
+        isCryo: !!def.isCryo,
+        isPap: !!def.pap,
       });
     }
 
@@ -744,6 +899,79 @@
   }
 
   function getNearbyInteraction() {
+    // Ground Parts (auto-prompted, press E to pick up)
+    for (const part of mapParts) {
+      if (part.picked) continue;
+      if (!doorOpen && part.x > 940) continue;
+      if (dist(player.x, player.y, part.x, part.y) < 72) {
+        return {
+          type: "part", part, cost: 0,
+          label: `[E] パーツ取得: ${part.label}`,
+          canAfford: true,
+        };
+      }
+    }
+
+    // Pack-a-Punch Machine
+    const papCx = PAP_MACHINE.x + PAP_MACHINE.w / 2;
+    const papCy = PAP_MACHINE.y + PAP_MACHINE.h / 2;
+    if (dist(player.x, player.y, papCx, papCy) < 92) {
+      if (!papUnlocked) {
+        return {
+          type: "info", cost: 0,
+          label: `Pack-a-Punch 未起動 (電源コア ${partsCollected.pap}/2)`,
+          canAfford: false,
+        };
+      }
+      const inst = currentWeaponInst();
+      if (inst.pap) {
+        return {
+          type: "info", cost: 0,
+          label: `${getWeaponStats(inst).name} は強化済み`,
+          canAfford: true,
+        };
+      }
+      return {
+        type: "pap", cost: PAP_MACHINE.cost,
+        label: `[E] Pack-a-Punch: ${WEAPON_DEFS[inst.id].name} (${PAP_MACHINE.cost})`,
+        canAfford: player.points >= PAP_MACHINE.cost,
+      };
+    }
+
+    // Workbench (Shield & Cryo Cannon)
+    const wbCx = WORKBENCH.x + WORKBENCH.w / 2;
+    const wbCy = WORKBENCH.y + WORKBENCH.h / 2;
+    if (dist(player.x, player.y, wbCx, wbCy) < 92) {
+      if (!shieldCrafted && partsCollected.shield >= 2) {
+        return {
+          type: "craftShield", cost: 0,
+          label: `[E] 作業台: ゾンビ盾 を作成 (無料)`,
+          canAfford: true,
+        };
+      }
+      if (!cryoCrafted && partsCollected.cryo >= 2) {
+        return {
+          type: "craftCryo", cost: 0,
+          label: `[E] 作業台: CRYO CANNON を作成 (無料)`,
+          canAfford: true,
+        };
+      }
+      if (shieldCrafted && player.shieldHp < player.maxShieldHp) {
+        return {
+          type: "refillShield", cost: 500,
+          label: `[E] 作業台: ゾンビ盾を修理/補給 (500)`,
+          canAfford: player.points >= 500,
+        };
+      }
+      if (!shieldCrafted || !cryoCrafted) {
+        return {
+          type: "info", cost: 0,
+          label: `作業台 (盾 ${partsCollected.shield}/2 | 凍結砲 ${partsCollected.cryo}/2)`,
+          canAfford: true,
+        };
+      }
+    }
+
     // Door
     if (!doorOpen) {
       const d = dist(player.x, player.y, DOOR.cx, DOOR.cy);
@@ -825,13 +1053,52 @@
   function handleInteractPress() {
     const it = getNearbyInteraction();
     if (!it || it.type === "repair") return;
+    if (it.type === "info") return;
     if (!it.canAfford) {
       addPopup("ポイント不足", player.x, player.y - 28, "#ff6f69");
       sfx.dry();
       return;
     }
 
-    if (it.type === "door") {
+    if (it.type === "part") {
+      it.part.picked = true;
+      partsCollected[it.part.kind] += 1;
+      sfx.pickup();
+      addPopup(`GET: ${it.part.label}`, it.part.x, it.part.y - 18, it.part.color);
+      if (it.part.kind === "pap" && partsCollected.pap >= 2 && !papUnlocked) {
+        papUnlocked = true;
+        sfx.pap();
+        flashAlpha = 0.35;
+        addPopup("PACK-A-PUNCH UNLOCKED!", player.x, player.y - 46, "#ff66ef");
+      }
+    } else if (it.type === "pap") {
+      const inst = currentWeaponInst();
+      player.points -= it.cost;
+      inst.pap = true;
+      const stats = getWeaponStats(inst);
+      inst.mag = stats.magSize;
+      inst.reserve = stats.maxReserve;
+      player.reloading = false;
+      sfx.pap();
+      flashAlpha = 0.35;
+      screenShake = 8;
+      addPopup(`UPGRADED: ${stats.name}!`, player.x, player.y - 40, "#ff66ef");
+    } else if (it.type === "craftShield") {
+      shieldCrafted = true;
+      player.shieldHp = player.maxShieldHp;
+      sfx.perk();
+      addPopup("ゾンビ盾 完成!", player.x, player.y - 36, "#57d1ff");
+    } else if (it.type === "refillShield") {
+      player.points -= it.cost;
+      player.shieldHp = player.maxShieldHp;
+      sfx.buy();
+      addPopup("SHIELD FULL!", player.x, player.y - 34, "#57d1ff");
+    } else if (it.type === "craftCryo") {
+      cryoCrafted = true;
+      sfx.perk();
+      giveOrReplaceWeapon("cryo");
+      addPopup("CRYO CANNON 作成!", player.x, player.y - 36, "#8ff5ff");
+    } else if (it.type === "door") {
       player.points -= it.cost;
       doorOpen = true;
       sfx.door();
@@ -924,6 +1191,8 @@
     if (!doorOpen) circleRectResolve(player, DOOR);
     for (const pm of PERK_MACHINES) circleRectResolve(player, pm);
     circleRectResolve(player, MYSTERY_BOX);
+    circleRectResolve(player, WORKBENCH);
+    circleRectResolve(player, PAP_MACHINE);
 
     // Aim at mouse in world space
     mouse.wx = camera.x - viewW / 2 + mouse.sx;
@@ -1015,12 +1284,27 @@
       if (!remove) {
         for (let j = zombies.length - 1; j >= 0; j--) {
           const z = zombies[j];
-          if (dist(b.x, b.y, z.x, z.y) <= z.radius + (b.isRay || b.isTesla ? 9 : 4)) {
+          if (dist(b.x, b.y, z.x, z.y) <= z.radius + (b.isRay || b.isTesla || b.isCryo ? 9 : 4)) {
             if (b.isTesla) {
               triggerChainLightning(z, b.damage);
+            } else if (b.isCryo) {
+              // Cryo Cannon splash & freeze
+              spawnSparks(b.x, b.y, b.isPap ? "#ff99f5" : "#9bf2ff", 16);
+              fxWaves.push({
+                x: b.x, y: b.y, angle: 0, halfAngle: Math.PI,
+                radius: 14, maxRadius: b.splash, color: b.isPap ? "#ff8af2" : "#8ff5ff",
+                life: 0.28, maxLife: 0.28, fullCircle: true,
+              });
+              for (let k = zombies.length - 1; k >= 0; k--) {
+                const zk = zombies[k];
+                if (dist(b.x, b.y, zk.x, zk.y) <= b.splash) {
+                  zk.freezeTimer = Math.max(zk.freezeTimer || 0, 2.8);
+                  damageZombie(k, b.damage, Math.atan2(zk.y - b.y, zk.x - b.x), false);
+                }
+              }
             } else if (b.splash > 0) {
               // Ray Gun splash damage
-              spawnSparks(b.x, b.y, "#4dff88", 14);
+              spawnSparks(b.x, b.y, b.isPap ? "#ff66ef" : "#4dff88", 14);
               for (let k = zombies.length - 1; k >= 0; k--) {
                 const zk = zombies[k];
                 if (dist(b.x, b.y, zk.x, zk.y) <= b.splash) {
@@ -1048,7 +1332,9 @@
         z.stunTimer -= dt;
         continue;
       }
-      z.walkPhase += dt * (z.speed / 15);
+      if (z.freezeTimer > 0) z.freezeTimer -= dt;
+      const moveSpeed = z.freezeTimer > 0 ? z.speed * 0.3 : z.speed;
+      z.walkPhase += dt * (moveSpeed / 15);
 
       const bar = barricades.find((b) => b.id === z.barricadeId);
       let tx = player.x;
@@ -1086,8 +1372,8 @@
 
       const ang = Math.atan2(ty - z.y, tx - z.x);
       z.angle = ang;
-      z.x += Math.cos(ang) * z.speed * dt;
-      z.y += Math.sin(ang) * z.speed * dt;
+      z.x += Math.cos(ang) * moveSpeed * dt;
+      z.y += Math.sin(ang) * moveSpeed * dt;
 
       if (z.state === "chase") {
         for (const w of STATIC_WALLS) circleRectResolve(z, w);
@@ -1098,10 +1384,20 @@
         z.y = clamp(z.y, ROOM_WEST.y + z.radius, ROOM_WEST.y + ROOM_WEST.h - z.radius);
       }
 
-      // Attack player
+      // Attack player (Riot Shield absorbs damage first!)
       const dToP = dist(z.x, z.y, player.x, player.y);
       if (dToP < z.radius + player.radius + 5 && z.attackCd <= 0 && player.hitInvuln <= 0) {
-        player.hp -= 50;
+        let dmg = 50;
+        if (player.shieldHp > 0) {
+          const absorbed = Math.min(player.shieldHp, dmg);
+          player.shieldHp -= absorbed;
+          dmg -= absorbed;
+          spawnSparks(player.x, player.y, "#7ce0ff", 10);
+          if (player.shieldHp === 0) {
+            addPopup("SHIELD BROKEN!", player.x, player.y - 34, "#ff9d75");
+          }
+        }
+        player.hp -= dmg;
         player.regenDelay = 3.2;
         player.hitInvuln = 0.65;
         z.attackCd = 0.9;
@@ -1222,21 +1518,40 @@
     ctx.fillStyle = "#101318";
     ctx.fillRect(0, 0, WORLD.w, WORLD.h);
 
-    // West room (wood planks)
-    ctx.fillStyle = "#2b2520";
+    // West room floor
+    ctx.fillStyle = currentMapDef.westFloor;
     ctx.fillRect(ROOM_WEST.x, ROOM_WEST.y, ROOM_WEST.w, ROOM_WEST.h);
-    ctx.strokeStyle = "rgba(0,0,0,0.28)";
-    ctx.lineWidth = 2;
-    for (let y = ROOM_WEST.y; y < ROOM_WEST.y + ROOM_WEST.h; y += 38) {
-      ctx.beginPath();
-      ctx.moveTo(ROOM_WEST.x, y);
-      ctx.lineTo(ROOM_WEST.x + ROOM_WEST.w, y);
-      ctx.stroke();
+    if (currentMapDef.hasCarpet) {
+      // Theater grand carpet runner
+      ctx.fillStyle = "#5c1f24";
+      ctx.fillRect(ROOM_WEST.x + 80, 480, ROOM_WEST.w - 80, 120);
+      ctx.strokeStyle = "rgba(232,190,94,0.45)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(ROOM_WEST.x + 80, 480, ROOM_WEST.w - 80, 120);
+    } else {
+      ctx.strokeStyle = "rgba(0,0,0,0.28)";
+      ctx.lineWidth = 2;
+      for (let y = ROOM_WEST.y; y < ROOM_WEST.y + ROOM_WEST.h; y += 38) {
+        ctx.beginPath();
+        ctx.moveTo(ROOM_WEST.x, y);
+        ctx.lineTo(ROOM_WEST.x + ROOM_WEST.w, y);
+        ctx.stroke();
+      }
     }
 
-    // East room (concrete tile lab)
-    ctx.fillStyle = doorOpen ? "#2a2e33" : "#1c1f24";
+    // East room floor
+    ctx.fillStyle = doorOpen ? currentMapDef.eastFloor : currentMapDef.eastLockedFloor;
     ctx.fillRect(ROOM_EAST.x, ROOM_EAST.y, ROOM_EAST.w, ROOM_EAST.h);
+    if (currentMapDef.hasCarpet && doorOpen) {
+      // Stage spotlights & velvet curtain edge
+      ctx.fillStyle = "rgba(180, 38, 42, 0.25)";
+      ctx.fillRect(ROOM_EAST.x + ROOM_EAST.w - 42, ROOM_EAST.y, 42, ROOM_EAST.h);
+      const sg = ctx.createRadialGradient(1300, 540, 40, 1300, 540, 320);
+      sg.addColorStop(0, "rgba(255, 226, 150, 0.14)");
+      sg.addColorStop(1, "rgba(255, 226, 150, 0)");
+      ctx.fillStyle = sg;
+      ctx.fillRect(ROOM_EAST.x, ROOM_EAST.y, ROOM_EAST.w, ROOM_EAST.h);
+    }
     ctx.strokeStyle = "rgba(255,255,255,0.04)";
     ctx.lineWidth = 1;
     for (let x = ROOM_EAST.x; x < ROOM_EAST.x + ROOM_EAST.w; x += 64) {
@@ -1251,11 +1566,11 @@
     ctx.fillRect(DOOR.x, DOOR.y, DOOR.w, DOOR.h);
 
     // Room labels etched lightly on floor
-    ctx.fillStyle = "rgba(255,255,255,0.045)";
+    ctx.fillStyle = "rgba(255,255,255,0.055)";
     ctx.font = "900 44px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("BUNKER", 540, 560);
-    ctx.fillText("SECTOR B", 1300, 560);
+    ctx.fillText(currentMapDef.westLabel, 540, 560);
+    ctx.fillText(currentMapDef.eastLabel, 1300, 560);
 
     // Blood decals
     for (const d of decals) {
@@ -1305,7 +1620,7 @@
       ctx.fillStyle = "#ffd96b";
       ctx.font = "bold 12px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("1000", DOOR.cx, DOOR.cy + 4);
+      ctx.fillText(String(DOOR.cost), DOOR.cx, DOOR.cy + 4);
     }
 
     // Barricades
@@ -1358,6 +1673,69 @@
       ctx.font = "900 11px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(pm.short || pm.id.toUpperCase(), pm.x + pm.w / 2, pm.y + pm.h / 2 + 4);
+      ctx.restore();
+    }
+
+    // Workbench
+    ctx.save();
+    ctx.fillStyle = "#524334";
+    ctx.strokeStyle = "#d9a94b";
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(WORKBENCH.x, WORKBENCH.y, WORKBENCH.w, WORKBENCH.h);
+    ctx.strokeRect(WORKBENCH.x, WORKBENCH.y, WORKBENCH.w, WORKBENCH.h);
+    ctx.fillStyle = "#f2c14e";
+    ctx.font = "900 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CRAFT", WORKBENCH.x + WORKBENCH.w / 2, WORKBENCH.y + WORKBENCH.h / 2 - 4);
+    ctx.fillStyle = "#cfe8ff";
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillText("作業台", WORKBENCH.x + WORKBENCH.w / 2, WORKBENCH.y + WORKBENCH.h / 2 + 12);
+    ctx.restore();
+
+    // Pack-a-Punch Machine
+    ctx.save();
+    ctx.shadowColor = papUnlocked ? "#ff66ef" : "#3a3a4a";
+    ctx.shadowBlur = papUnlocked ? 24 : 4;
+    ctx.fillStyle = papUnlocked ? "#5b2a6e" : "#2e2e36";
+    ctx.fillRect(PAP_MACHINE.x, PAP_MACHINE.y, PAP_MACHINE.w, PAP_MACHINE.h);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = papUnlocked ? "#ff99f5" : "#6b6b78";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(PAP_MACHINE.x, PAP_MACHINE.y, PAP_MACHINE.w, PAP_MACHINE.h);
+    ctx.fillStyle = papUnlocked ? "#fff" : "#aaa";
+    ctx.font = "900 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PaP", PAP_MACHINE.x + PAP_MACHINE.w / 2, PAP_MACHINE.y + PAP_MACHINE.h / 2 - 2);
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = papUnlocked ? "#ffb8f7" : "#ff8a82";
+    ctx.fillText(papUnlocked ? "5000" : `${partsCollected.pap}/2`, PAP_MACHINE.x + PAP_MACHINE.w / 2, PAP_MACHINE.y + PAP_MACHINE.h / 2 + 14);
+    ctx.restore();
+
+    // Ground Parts (glowing pulsing pickups)
+    const nowSec = performance.now() / 1000;
+    for (const part of mapParts) {
+      if (part.picked) continue;
+      if (!doorOpen && part.x > 940) continue;
+      const bob = Math.sin(nowSec * 3.5 + part.x * 0.02) * 3.5;
+      ctx.save();
+      ctx.translate(part.x, part.y + bob);
+      ctx.shadowColor = part.color;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = part.color;
+      ctx.beginPath();
+      ctx.rect(-10, -10, 20, 20);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#101216";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-10, -10, 20, 20);
+      ctx.fillStyle = "#101216";
+      ctx.font = "900 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(part.kind === "shield" ? "盾" : part.kind === "pap" ? "核" : "氷", 0, 4);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 10px sans-serif";
+      ctx.fillText(part.label, 0, -15);
       ctx.restore();
     }
 
@@ -1447,12 +1825,18 @@
       ctx.fillRect(9, -4, 3, 2.5);
       ctx.fillRect(9, 1.5, 3, 2.5);
 
-      // Electric stun ring
+      // Electric stun or frost ring
       if (z.stunTimer > 0) {
         ctx.strokeStyle = "rgba(140, 215, 255, 0.85)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, z.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (z.freezeTimer > 0) {
+        ctx.strokeStyle = "rgba(155, 242, 255, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, z.radius + 4, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
@@ -1499,21 +1883,34 @@
 
     // Gun barrel
     const def = currentWeaponDef();
-    ctx.fillStyle = def.id === "raygun" ? "#d93636"
+    ctx.fillStyle = def.pap ? "#9c3bd4"
+      : def.id === "raygun" ? "#d93636"
       : def.id === "thundergun" ? "#8b9aa8"
       : def.id === "wunderwaffe" ? "#3b8ea5"
+      : def.id === "cryo" ? "#8ff5ff"
       : "#22262b";
-    ctx.fillRect(10, 4, def.pellets > 1 ? 22 : def.id === "thundergun" ? 28 : def.id === "wunderwaffe" || def.id === "ak47" || def.id === "mg42" ? 26 : 19, def.id === "thundergun" ? 8 : 6);
+    ctx.fillRect(10, 4, def.pellets > 1 ? 22 : def.id === "thundergun" ? 28 : def.id === "wunderwaffe" || def.id === "cryo" || def.id === "ak47" || def.id === "mg42" ? 26 : 19, def.id === "thundergun" ? 8 : 6);
 
     // Muzzle flash
     if (player.muzzleFlash > 0) {
-      ctx.fillStyle = def.id === "raygun" ? "#5cff8d"
+      ctx.fillStyle = def.pap ? "#ff66ef"
+        : def.id === "raygun" ? "#5cff8d"
         : def.id === "wunderwaffe" ? "#5be7ff"
         : def.id === "thundergun" ? "#ccefff"
+        : def.id === "cryo" ? "#b8f8ff"
         : "#ffe78c";
       ctx.beginPath();
       ctx.arc(34, 7, rand(7, 11), 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Riot Shield visual arc on player when active
+    if (player.shieldHp > 0) {
+      ctx.strokeStyle = "#6cd8ff";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, player.radius + 5, Math.PI * 0.62, Math.PI * 1.38);
+      ctx.stroke();
     }
 
     // Body
@@ -1577,7 +1974,7 @@
 
     for (const b of bullets) {
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = b.isRay || b.isTesla ? 5 : 2.5;
+      ctx.lineWidth = b.isRay || b.isTesla || b.isCryo || b.isPap ? 5 : 2.5;
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
       ctx.lineTo(b.x - b.vx * 0.025, b.y - b.vy * 0.025);
@@ -1619,6 +2016,24 @@
       ctx.fillStyle = `rgba(255,250,230,${flashAlpha})`;
       ctx.fillRect(0, 0, viewW, viewH);
     }
+
+    // Top-left: Compact Craft / PaP Parts Checklist
+    ctx.fillStyle = "rgba(14,16,20,0.78)";
+    ctx.fillRect(18, 16, 206, 86);
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(18, 16, 206, 86);
+    ctx.textAlign = "left";
+    ctx.font = "bold 11px sans-serif";
+    ctx.fillStyle = "#57d1ff";
+    const sTxt = shieldCrafted ? `盾: 完成 (耐久 ${Math.ceil(player.shieldHp)})` : partsCollected.shield >= 2 ? "盾: 作業台で作成!" : `盾パーツ: ${partsCollected.shield}/2`;
+    ctx.fillText(sTxt, 28, 38);
+    ctx.fillStyle = "#ff85f2";
+    const pTxt = papUnlocked ? "PaP: 起動済 (5000pt)" : `電源コア: ${partsCollected.pap}/2`;
+    ctx.fillText(pTxt, 28, 62);
+    ctx.fillStyle = "#9bf2ff";
+    const cTxt = cryoCrafted ? "凍結砲: 作成済" : partsCollected.cryo >= 2 ? "凍結砲: 作業台で作成!" : `凍結砲パーツ: ${partsCollected.cryo}/2`;
+    ctx.fillText(cTxt, 28, 86);
 
     // Top-center active buffs
     let bx = viewW / 2;
@@ -1670,7 +2085,7 @@
     ctx.textAlign = "left";
     ctx.fillText(String(player.points), 38, viewH - 97);
 
-    // HP bar
+    // HP & Shield bar
     ctx.fillStyle = "rgba(16,18,22,0.75)";
     ctx.fillRect(172, viewH - 114, 128, 12);
     ctx.fillStyle = player.hp > player.maxHp * 0.4 ? "#56d468" : "#e3463d";
@@ -1678,6 +2093,14 @@
     ctx.fillStyle = "#ddd";
     ctx.font = "bold 10px monospace";
     ctx.fillText(`HP ${Math.ceil(player.hp)}/${player.maxHp}`, 172, viewH - 120);
+    if (shieldCrafted) {
+      ctx.fillStyle = "rgba(16,18,22,0.75)";
+      ctx.fillRect(310, viewH - 114, 92, 12);
+      ctx.fillStyle = "#57d1ff";
+      ctx.fillRect(310, viewH - 114, 92 * (player.shieldHp / player.maxShieldHp), 12);
+      ctx.fillStyle = "#8ee3ff";
+      ctx.fillText(`SHIELD ${Math.ceil(player.shieldHp)}`, 310, viewH - 120);
+    }
 
     // Perk icons
     const ownedPerks = PERK_MACHINES.filter((p) => player.perks[p.id]);
@@ -1701,7 +2124,7 @@
     ctx.fillStyle = "rgba(16,18,22,0.78)";
     ctx.fillRect(viewW - 248, viewH - 98, 224, 74);
     ctx.textAlign = "right";
-    ctx.fillStyle = "#f2efe9";
+    ctx.fillStyle = def.pap ? "#ff99f5" : "#f2efe9";
     ctx.font = "900 15px monospace";
     ctx.fillText(def.name, viewW - 38, viewH - 72);
     ctx.fillStyle = inst.mag <= Math.max(2, Math.floor(def.magSize * 0.25)) ? "#ff685e" : "#ffe07d";
@@ -1716,8 +2139,8 @@
       for (let s = player.weapons.length - 1; s >= 0; s--) {
         if (s === player.slot) continue;
         const w = player.weapons[s];
-        ctx.fillStyle = "rgba(255,255,255,0.58)";
-        ctx.fillText(`[${s + 1}] ${WEAPON_DEFS[w.id].name}`, viewW - 30, viewH - offsetY);
+        ctx.fillStyle = w.pap ? "#ff99f5" : "rgba(255,255,255,0.58)";
+        ctx.fillText(`[${s + 1}] ${getWeaponStats(w).name}`, viewW - 30, viewH - offsetY);
         offsetY += 15;
       }
     }
@@ -1866,7 +2289,22 @@
 
   startBtn.addEventListener("click", startPlay);
   restartBtn.addEventListener("click", startPlay);
+  menuBtn.addEventListener("click", () => {
+    gameoverEl.classList.add("hidden");
+    overlayEl.classList.remove("hidden");
+    mode = "title";
+    resetGame();
+  });
+  mapButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      mapButtons.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedMapId = btn.dataset.map || "bunker";
+      resetGame();
+    });
+  });
 
+  applyMap(selectedMapId);
   resize();
   resetGame();
   mode = "title";

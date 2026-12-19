@@ -17,6 +17,19 @@
         <p class="lead">
           ゾンビの波を生き延び、ポイントを稼いで壁武器・バリケード修理・ドア解放・パーク・ミステリーボックスを駆使せよ。
         </p>
+        <div class="map-select">
+          <div class="map-select-label">MAP SELECT</div>
+          <div class="map-buttons">
+            <button type="button" class="map-btn active" data-map="bunker">
+              <strong>BUNKER</strong>
+              <span>2部屋・王道サバイバル</span>
+            </button>
+            <button type="button" class="map-btn" data-map="theater">
+              <strong>THEATER</strong>
+              <span>劇場風・広間トレイン</span>
+            </button>
+          </div>
+        </div>
         <div class="controls-grid">
           <div><kbd>WASD</kbd> / <kbd>矢印</kbd> 移動</div>
           <div><kbd>マウス</kbd> エイム / <kbd>左クリック</kbd> 射撃</div>
@@ -37,7 +50,10 @@
           <div><span class="stat-label">KILLS</span><span id="go-kills" class="stat-value">0</span></div>
           <div><span class="stat-label">POINTS</span><span id="go-points" class="stat-value">0</span></div>
         </div>
-        <button id="restart-btn" class="btn-primary">RETRY</button>
+        <div class="go-actions">
+          <button id="restart-btn" class="btn-primary">RETRY</button>
+          <button id="menu-btn" class="btn-secondary">MAP SELECT</button>
+        </div>
       </div>
     </div>
   </div>
