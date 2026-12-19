@@ -2238,6 +2238,59 @@
     const cTxt = cryoCrafted ? "凍結砲: 作成済" : partsCollected.cryo >= 2 ? "凍結砲: 作業台で作成!" : `凍結砲パーツ: ${partsCollected.cryo}/2`;
     ctx.fillText(cTxt, 28, 86);
 
+    // Top-right: 4-Room Minimap
+    const mmW = 168;
+    const mmH = 108;
+    const mmX = viewW - mmW - 18;
+    const mmY = 16;
+    const mapScaleX = mmW / (PLAYABLE_BOUNDS.maxX - PLAYABLE_BOUNDS.minX);
+    const mapScaleY = mmH / (PLAYABLE_BOUNDS.maxY - PLAYABLE_BOUNDS.minY);
+    const toMmX = (wx) => mmX + (wx - PLAYABLE_BOUNDS.minX) * mapScaleX;
+    const toMmY = (wy) => mmY + (wy - PLAYABLE_BOUNDS.minY) * mapScaleY;
+
+    ctx.fillStyle = "rgba(10,12,16,0.82)";
+    ctx.fillRect(mmX - 4, mmY - 4, mmW + 8, mmH + 8);
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(mmX - 4, mmY - 4, mmW + 8, mmH + 8);
+
+    for (const id of ["A", "B", "C", "D"]) {
+      const rm = ROOMS[id];
+      const open = unlockedRooms.has(id);
+      ctx.fillStyle = open ? "rgba(80,86,98,0.65)" : "rgba(28,30,36,0.85)";
+      ctx.fillRect(toMmX(rm.x), toMmY(rm.y), rm.w * mapScaleX, rm.h * mapScaleY);
+      ctx.strokeStyle = open ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.08)";
+      ctx.strokeRect(toMmX(rm.x), toMmY(rm.y), rm.w * mapScaleX, rm.h * mapScaleY);
+    }
+    for (const d of DOORS) {
+      if (d.open) continue;
+      ctx.fillStyle = "#e04b3e";
+      ctx.fillRect(toMmX(d.x) - 1, toMmY(d.y) - 1, Math.max(3, d.w * mapScaleX + 2), Math.max(3, d.h * mapScaleY + 2));
+    }
+    // POIs
+    ctx.fillStyle = "#f2c14e"; // Box
+    ctx.fillRect(toMmX(MYSTERY_BOX.x), toMmY(MYSTERY_BOX.y), 5, 4);
+    ctx.fillStyle = "#c48a4d"; // Workbench
+    ctx.fillRect(toMmX(WORKBENCH.x), toMmY(WORKBENCH.y), 5, 4);
+    ctx.fillStyle = papUnlocked ? "#ff66ef" : "#7c478a"; // PaP
+    ctx.fillRect(toMmX(PAP_MACHINE.x), toMmY(PAP_MACHINE.y), 5, 5);
+    // Unpicked parts in unlocked rooms
+    for (const part of mapParts) {
+      if (part.picked || !unlockedRooms.has(part.room)) continue;
+      ctx.fillStyle = part.color;
+      ctx.fillRect(toMmX(part.x) - 2, toMmY(part.y) - 2, 4, 4);
+    }
+    // Zombies
+    ctx.fillStyle = "#ff4e3b";
+    for (const z of zombies) {
+      ctx.fillRect(toMmX(z.x) - 1.5, toMmY(z.y) - 1.5, 3, 3);
+    }
+    // Player
+    ctx.fillStyle = "#5cff8d";
+    ctx.beginPath();
+    ctx.arc(toMmX(player.x), toMmY(player.y), 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
     // Top-center active buffs
     let bx = viewW / 2;
     const activeBuffs = [];
