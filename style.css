@@ -1,0 +1,172 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #0d0e11;
+  color: #f0eee9;
+  font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  overflow: hidden;
+}
+
+#game-wrapper {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+canvas#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  background: #14161a;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(16, 18, 22, 0.72), rgba(7, 8, 10, 0.92));
+  backdrop-filter: blur(4px);
+  z-index: 10;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay-card {
+  width: min(560px, 92vw);
+  padding: 36px 32px;
+  background: rgba(20, 22, 26, 0.94);
+  border: 1px solid rgba(196, 48, 43, 0.45);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), inset 0 0 40px rgba(196, 48, 43, 0.08);
+  text-align: center;
+  border-radius: 10px;
+}
+
+.subtitle {
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  color: #c83e37;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.subtitle.danger {
+  color: #e05348;
+}
+
+h1 {
+  font-size: clamp(32px, 6vw, 48px);
+  letter-spacing: 0.08em;
+  font-weight: 900;
+  color: #f4f1ea;
+  text-shadow: 0 4px 24px rgba(196, 48, 43, 0.45);
+  margin-bottom: 14px;
+}
+
+h1 span {
+  color: #d94338;
+}
+
+h2 {
+  font-size: 42px;
+  font-weight: 900;
+  color: #e0483e;
+  letter-spacing: 0.06em;
+  margin-bottom: 18px;
+}
+
+.lead {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #b8b5ad;
+  margin-bottom: 24px;
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  text-align: left;
+  font-size: 13px;
+  color: #d7d3cb;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 26px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #f7f4ec;
+  background: #2b2e35;
+  border: 1px solid #484d57;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.stats-row {
+  display: flex;
+  justify-content: center;
+  gap: 44px;
+  margin-bottom: 28px;
+}
+
+.stat-label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: #9e9b93;
+  margin-bottom: 4px;
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: #f3c44d;
+}
+
+.btn-primary {
+  display: inline-block;
+  min-width: 190px;
+  padding: 13px 28px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #fff;
+  background: linear-gradient(180deg, #cf3f35, #9c2720);
+  border: 1px solid #e45e53;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+  box-shadow: 0 8px 24px rgba(185, 42, 34, 0.38);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.btn-primary:active {
+  transform: translateY(1px);
+}
+
+@media (max-width: 520px) {
+  .controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
